@@ -164,9 +164,10 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
         return
     }
 
+    val menuW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
     Row(Modifier.fillMaxSize().background(BgDark)) {
         // SOL MENÜ
-        Column(Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF14181E)).padding(horizontal = 14.dp, vertical = 18.dp)) {
+        Column(Modifier.width(menuW).fillMaxHeight().background(Color(0xFF14181E)).padding(horizontal = 14.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp, bottom = 26.dp)) {
                 Logo(branding, 46.dp); Spacer(Modifier.width(10.dp))
                 Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 21.sp, color = Color.White)
@@ -192,7 +193,8 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                                 NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
                             }, null, tint = if (nav == item) Cyan else Color.LightGray)
                             Spacer(Modifier.width(12.dp))
-                            Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -200,7 +202,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.7", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.8", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -326,7 +328,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.width(230.dp).fillMaxHeight()) {
+                Column(Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)).fillMaxHeight()) {
                     Text("Kategoriler", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { CatRow("Tüm Kanallar", "", selCat, { selCat = "" }) }
@@ -362,7 +364,8 @@ private fun CatRow(name: String, id: String, selected: String, onClick: () -> Un
         Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected == id) Box(Modifier.width(3.dp).height(20.dp).background(Cyan))
             Spacer(Modifier.width(9.dp))
-            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (selected == id) Cyan else Color.White, fontSize = 16.sp)
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected == id) Cyan else Color.White, fontSize = 15.sp,
+                modifier = Modifier.weight(1f, fill = false))
         }
     }
 }
@@ -454,8 +457,9 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
     }
     val filtered = remember(items, selected) { items.filter { selected.isBlank() || it.categoryId == selected } }
     val title = if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER"
+    val catW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.width(230.dp).fillMaxHeight()) {
+        Column(Modifier.width(catW).fillMaxHeight()) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
             LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item { CatRow("Tümü", "", selected, { selected = "" }, first) }
@@ -463,7 +467,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Text("${filtered.size} içerik", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            Text("${filtered.size} içerik", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
             }

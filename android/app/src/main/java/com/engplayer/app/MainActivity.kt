@@ -179,12 +179,20 @@ class PlayerActivity : ComponentActivity() {
                 if (!ui.overlay && live) { ui.overlay = true; ui.showControls = true; return true }
                 if (!ui.showControls) { ui.showControls = true; return true }
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO ->
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO ->
                 if (!ui.showControls) { ui.showControls = true; return true }
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
             // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)
             KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(-5000); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(5000); return true }
+            // kumandanın renkli/Y/MENU tuşu: oynayan kanalı favoriye ekler/çıkarır
+            KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU ->
+                if (live && event?.repeatCount == 0) {
+                    val ch = ui.channels.getOrNull(ui.curIndex) ?: return false
+                    Prefs.toggleFavItem(this, ch)
+                    android.widget.Toast.makeText(this, if (Prefs.isFav(this, ch)) "★ Favorilere eklendi: ${ch.name}" else "Favoriden çıkarıldı: ${ch.name}", android.widget.Toast.LENGTH_SHORT).show()
+                    return true
+                }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { ui.seek(-30000); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { ui.seek(30000); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { val p = ui.player ?: return false; if (p.isPlaying) p.pause() else p.play(); ui.showControls = true; return true }
