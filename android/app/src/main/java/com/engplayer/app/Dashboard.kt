@@ -596,7 +596,6 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
 /* ---------- hesaplarım (çoklu hesap geçişi) ---------- */
 
 @Composable
-
 fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
     val ctx = LocalContext.current
     val mac = remember { DeviceIdentity.mac(ctx) }

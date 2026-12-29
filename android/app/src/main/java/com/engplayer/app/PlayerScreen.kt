@@ -183,11 +183,18 @@ fun PlayerScreen(
     LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
     // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
     LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, PlayAct.tick, showSubMenu, showTrackMenu, ui.channelMenuFor) {
-        if (ui.showControls && !ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
-            // canlıda alt buton geri tuşuna basılana kadar açık kalır; kanal adı 5 sn
-            if (live && !ui.infoOnly) return@LaunchedEffect
+        if (ui.showControls && !ui.overlay && !ui.infoOnly && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
+            // canlıda alt buton geri tuşuna basılana kadar açık kalır
+            if (live) return@LaunchedEffect
             delay(15000)
             if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
+        }
+    }
+    // kanal değişince çıkan kanal adı çubuğu: her kanal değişiminde sıfırdan 4 sn sonra kaybolur
+    LaunchedEffect(ui.infoOnly, ui.curSeq, ui.curIndex, title, ui.overlay) {
+        if (ui.showControls && ui.infoOnly && !ui.overlay) {
+            delay(4000)
+            if (ui.infoOnly && !ui.overlay) { ui.showControls = false; ui.infoOnly = false }
         }
     }
     // 5 sn sarım göstergesi

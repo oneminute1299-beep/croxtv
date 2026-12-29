@@ -319,7 +319,7 @@ class PlayerActivity : ComponentActivity() {
         LiveCache.index = ui.curIndex
         ui.overlay = false
         // kanal değişince yalnız bilgi çubuğu (kanal adı) 3,5 sn görünür, alt butonlar çıkmaz
-        ui.infoOnly = true
+        ui.infoOnly = true; ui.curSeq++
         ui.showControls = true
         return true
     }
