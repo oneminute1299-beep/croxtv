@@ -206,7 +206,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.28", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.29", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -633,9 +633,9 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     val key = "${movie.kind}-${movie.id}"
     val fav = key in favs
     val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = BgDark, shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(.96f).fillMaxHeight(.92f)) {
+            modifier = Modifier.padding(18.dp).fillMaxWidth().fillMaxHeight(.92f)) {
             Column(Modifier.fillMaxSize().padding(14.dp)) {
                 // ÜST: poster + başlık/bilgiler (kısa, butonlara yer kalsın)
                 Row {
@@ -717,14 +717,14 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
         runCatching { first.requestFocus() }
     }
     val curEps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.97f).fillMaxHeight(.94f)) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(14.dp).fillMaxWidth().fillMaxHeight(.94f)) {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // SOL: poster + bilgi + özet (kaydırılabilir)
-                    Column(Modifier.width(330.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.width(420.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
                             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
                         val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
@@ -753,8 +753,8 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         }
                         if (seasonOpen && seasons.isNotEmpty()) {
                             Text("SEZONLAR (${seasons.size})", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                            LazyVerticalGrid(columns = GridCells.Adaptive(96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)) {
+                            LazyVerticalGrid(columns = GridCells.Adaptive(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp)) {
                                 items(seasons, key = { it.number }) { s ->
                                     val on = season == s.number
                                     FocusCard({ season = s.number }, Modifier.fillMaxWidth(), null, RoundedCornerShape(8.dp)) {
