@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -489,10 +490,11 @@ fun PlayerScreen(
 private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null, act: () -> Unit = {}) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
-    Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).clip(shape)
-        .background(if (f) Color(0xFF172A33) else Color(0x40FFFFFF)).border(2.dp, if (f) Cyan else Color.Transparent, shape)
+    // odakta bulunan buton parlak camgöbeği ile belirgin görünür
+    Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).graphicsLayer { scaleX = if (f) 1.08f else 1f; scaleY = if (f) 1.08f else 1f }.clip(shape)
+        .background(if (f) Cyan else Color(0x40FFFFFF)).border(3.dp, if (f) Color.White else Color.Transparent, shape)
         .onKeyEvent { act(); false }.clickable { act(); onClick() }.onFocusChanged { f = it.isFocused; if (it.isFocused) act() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = if (f) Color.Black else Color.White)
     }
 }
 

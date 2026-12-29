@@ -206,7 +206,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.24", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.25", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -682,8 +682,8 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
 }
 
 @Composable
-private fun MiniBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null) {
-    FocusCard(onClick, Modifier, requester, RoundedCornerShape(8.dp)) {
+private fun MiniBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null, modifier: Modifier = Modifier) {
+    FocusCard(onClick, modifier, requester, RoundedCornerShape(8.dp)) {
         Text(text, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
 }
@@ -700,6 +700,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     var fav by remember { mutableStateOf(Prefs.isFav(ctx, series)) }
     var info by remember { mutableStateOf(mapOf<String, String>()) }
     var showFull by remember { mutableStateOf(false) }
+    var seasonOpen by remember { mutableStateOf(true) }
     val first = remember { FocusRequester() }
     LaunchedEffect(retry) {
         loading = true; error = ""
@@ -715,82 +716,94 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
         loading = false
         runCatching { first.requestFocus() }
     }
+    val curEps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.96f).fillMaxHeight(.92f)) {
-            Column(Modifier.fillMaxSize().padding(14.dp)) {
-                // ÜST: poster + başlık/bilgiler (film detayıyla aynı düzen)
-                Row {
-                    AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
-                        contentScale = ContentScale.Crop, modifier = Modifier.width(120.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(series.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.97f).fillMaxHeight(.94f)) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxSize()) {
+                    // SOL: poster + bilgi + özet (kaydırılabilir)
+                    Column(Modifier.width(330.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
                         val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
-                        if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp))
-                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Color.LightGray,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
+                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 2.dp))
+                        Text("ÖZET", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                        val plot = info["plot"].orEmpty()
+                        Text(plot.ifBlank { if (!loading && info.isEmpty()) "Özet bilgisi bu dizide yok." else "" }, fontSize = 13.sp, lineHeight = 18.sp,
+                            color = if (plot.isBlank()) Color.Gray else Color.White, maxLines = if (showFull) Int.MAX_VALUE else 5,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        if (plot.length > 220) MiniBtn(if (showFull) "Özeti kısalt" else "Özetin tamamı", { showFull = !showFull }, requester = first,
+                            modifier = Modifier.padding(top = 8.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
-                }
-                // ÖZET: kısa gösterilir, "Tümünü göster" ile tam metin
-                val plot = info["plot"].orEmpty()
-                if (plot.isNotBlank()) Text(plot, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White,
-                    maxLines = if (showFull) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.heightIn(max = if (showFull) 150.dp else 80.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp))
-                else if (!loading && info.isEmpty()) Text("Özet bilgisi bu dizide yok.", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MiniBtn(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
-                        Prefs.toggleFavItem(ctx, series); fav = !fav
-                    }, requester = first)
-                    Spacer(Modifier.width(8.dp))
-                    MiniBtn("Kapat", onDismiss)
-                    if (plot.length > 160) { Spacer(Modifier.width(8.dp)); MiniBtn(if (showFull) "Özeti kısalt" else "Özetin tamamı", { showFull = !showFull }) }
-                }
-                if (seasons.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Sezonlar:", color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                            items(seasons, key = { it.number }) { s ->
-                                val on = season == s.number
-                                MiniBtn((if (on) "● " else "") + "${s.number}. Sezon", { season = s.number })
+                    Spacer(Modifier.width(14.dp))
+                    // SAĞ: sezon butonları + bölümler
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MiniBtn(if (fav) "★ Favoride" else "☆ Favoriye ekle", { Prefs.toggleFavItem(ctx, series); fav = !fav },
+                                requester = if (info["plot"].isNullOrBlank() || info["plot"]!!.length <= 220) first else null)
+                            Spacer(Modifier.width(8.dp))
+                            MiniBtn("Kapat", onDismiss)
+                            Spacer(Modifier.width(8.dp))
+                            MiniBtn(if (seasonOpen) "Sezonları gizle" else "Sezonları göster", { seasonOpen = !seasonOpen })
+                        }
+                        if (seasonOpen && seasons.isNotEmpty()) {
+                            Text("SEZONLAR (${seasons.size})", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                            LazyVerticalGrid(columns = GridCells.Adaptive(96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)) {
+                                items(seasons, key = { it.number }) { s ->
+                                    val on = season == s.number
+                                    FocusCard({ season = s.number }, Modifier.fillMaxWidth(), null, RoundedCornerShape(8.dp)) {
+                                        Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                            Text(if (on) "● ${s.number}. Sezon" else "${s.number}. Sezon", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                                maxLines = 1, color = if (on) Cyan else Color.White)
+                                            Text("${s.episodes.size} bölüm", fontSize = 11.sp, color = Color.LightGray)
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-                if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
-                if (error.isNotBlank()) { Text(error, color = Accent); ActionButton("Tekrar Dene", { retry++ }) }
-                LazyVerticalGrid(columns = GridCells.Adaptive(170.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
-                    val eps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
-                    items(eps, key = { it.id }) { ep ->
-                        val epItem = StreamItem(ep.id, "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm", ep.icon.ifBlank { series.icon },
-                            categoryId = "ep", kind = StreamKind.MOVIE)
-                        val epPos = Prefs.resumePos(ctx, epItem)
-                        FocusCard({
-                            ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
-                                .putExtra("startMs", epPos)
-                                .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
-                                .putExtra("url", UrlBuilder.series(p, ep)).putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
-                                .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
-                                .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
-                                .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
-                        }) { Column(Modifier.padding(14.dp)) {
-                            Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 13.sp)
-                            Text(ep.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 6.dp))
-                            if (epPos > 0) Text("▶ %d:%02d'den devam".format(epPos / 60000, epPos / 1000 % 60), color = Accent, fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 4.dp))
-                        } }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                            Text("$season. SEZON", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(8.dp))
+                            Text("${curEps.size} bölüm", color = Color.LightGray, fontSize = 13.sp)
+                        }
+                        if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
+                        if (error.isNotBlank()) { Text(error, color = Accent); ActionButton("Tekrar Dene", { retry++ }) }
+                        LazyVerticalGrid(columns = GridCells.Adaptive(200.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
+                            items(curEps, key = { it.id }) { ep ->
+                                val epItem = StreamItem(ep.id, "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm", ep.icon.ifBlank { series.icon },
+                                    categoryId = "ep", kind = StreamKind.MOVIE)
+                                val epPos = Prefs.resumePos(ctx, epItem)
+                                FocusCard({
+                                    ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+                                        .putExtra("startMs", epPos)
+                                        .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
+                                        .putExtra("url", UrlBuilder.series(p, ep)).putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
+                                        .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
+                                        .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
+                                        .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
+                                }) { Column(Modifier.padding(12.dp)) {
+                                    Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 13.sp)
+                                    Text(ep.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 6.dp))
+                                    if (epPos > 0) Text("▶ %d:%02d'den devam".format(epPos / 60000, epPos / 1000 % 60), color = Accent, fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 4.dp))
+                                } }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
 
 /* ---------- görüntülenim ---------- */
 
