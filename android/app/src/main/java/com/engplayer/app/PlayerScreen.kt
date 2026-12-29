@@ -175,15 +175,14 @@ fun PlayerScreen(
                         Slider(value = pos.toFloat(), onValueChange = { player.seekTo(it.toLong()) },
                             valueRange = 0f..dur.toFloat(), colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan),
                             // çubuk odaktayken her ◄► basışı 1 dakika atlar
-                            modifier = Modifier.onKeyEvent { e ->
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).onKeyEvent { e ->
                                 if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
                                 when (e.nativeKeyEvent.keyCode) {
                                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { ui.seek(60000); true }
                                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { ui.seek(-60000); true }
                                     else -> false
                                 }
-                            },
-                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                            })
                         Text(fmt(dur), color = Color.White, fontSize = 14.sp)
                     }
                 }

@@ -246,8 +246,15 @@ export default {
           app_name: env.APP_NAME || "CROX TV",
           logo_url: site + (env.LOGO_PATH || "/img/logo.png"),
           background_url: site + (env.BACKGROUND_PATH || "/img/bg.jpg"),
+          site_url: site,
           panels,
         });
+      }
+
+      // QR/eski bağlantılar: worker kökü → müşteri sitesi (?mac= korunur)
+      if (path === "/" || path === "/activate") {
+        const q = url.searchParams.toString();
+        return Response.redirect(site + "/" + (q ? "?" + q : ""), 302);
       }
 
       if (path === "/api/panels") {

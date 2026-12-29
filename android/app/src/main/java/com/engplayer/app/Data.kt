@@ -62,7 +62,8 @@ data class Branding(
     val backgroundUrl: String = "",
     val server: String = "",
     val m3uUrl: String = "",
-    val panelsJson: String = "[]"
+    val panelsJson: String = "[]",
+    val siteUrl: String = ""
 )
 
 data class BrandPanel(val name: String, val server: String)
@@ -150,6 +151,7 @@ object CroxBrand {
 fun brandingFromJson(text: String): Branding {
     val o = JSONObject(text)
     return Branding(
+        siteUrl = o.optString("site_url").trimEnd('/'),
         appName = CroxBrand.appName(o.optString("app_name")),
         logoUrl = CroxBrand.assetUrl(o.optString("logo_url")),
         backgroundUrl = CroxBrand.assetUrl(o.optString("background_url")),

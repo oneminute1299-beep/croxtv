@@ -28,9 +28,6 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        val resumeItem = if (intent.hasExtra("epKindId"))
-            StreamItem(intent.getLongExtra("epKindId", 0L), intent.getStringExtra("epName") ?: "", intent.getStringExtra("epIcon") ?: "", "ep", "", StreamKind.MOVIE)
-        else StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: StreamKind.MOVIE)
         setContent {
             EngTheme {
                 var activation by remember { mutableStateOf(Prefs.activation(this@MainActivity)) }
@@ -99,6 +96,9 @@ class PlayerActivity : ComponentActivity() {
         val live = intent.getBooleanExtra("live", false)
         val streamId = intent.getLongExtra("streamId", 0L)
         val xtream = intent.getBooleanExtra("xtream", false)
+        val resumeItem = if (intent.hasExtra("epKindId"))
+            StreamItem(intent.getLongExtra("epKindId", 0L), intent.getStringExtra("epName") ?: "", intent.getStringExtra("epIcon") ?: "", "ep", "", StreamKind.MOVIE)
+        else StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: StreamKind.MOVIE)
         val server = intent.getStringExtra("epgServer") ?: ""
         val user = intent.getStringExtra("epgUser") ?: ""
         val pass = intent.getStringExtra("epgPass") ?: ""

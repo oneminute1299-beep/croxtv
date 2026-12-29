@@ -45,7 +45,13 @@ object DeviceIdentity {
 }
 
 object ActivationQrPayload {
-    fun url(mac: String): String = "${Net.base}/?mac=$mac"
+    private var siteCache = ""
+    fun setSite(s: String) { if (s.isNotBlank()) siteCache = s }
+    /** QR, müşteri sitesini açar (MAC hazır); site adresi branding'den gelir. */
+    fun url(mac: String): String {
+        val site = siteCache.ifBlank { com.engplayer.app.BuildConfig.SITE_URL }
+        return if (site.isBlank()) "${Net.base}/?mac=$mac" else "$site/?mac=$mac"
+    }
 }
 
 fun activationQr(mac: String): Bitmap {

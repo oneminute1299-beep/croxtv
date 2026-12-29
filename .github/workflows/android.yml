@@ -28,7 +28,7 @@ jobs:
       - name: Keystore
         run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > engplayer.keystore
       - name: API adresi
-        run: echo "${{ vars.API_BASE }}" > api_base.txt
+        run: echo "${{ vars.API_BASE }}" > api_base.txt && echo "${{ vars.SITE_URL }}" > site_url.txt
       - name: Build
         env:
           KEYSTORE: ${{ github.workspace }}/android/engplayer.keystore

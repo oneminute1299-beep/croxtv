@@ -7,6 +7,8 @@ plugins {
 val apiBase = rootProject.file("api_base.txt").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
     ?: "https://croxtv-api.example.workers.dev"
 
+val siteUrl = rootProject.file("site_url.txt").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() } ?: ""
+
 android {
     namespace = "com.engplayer.app"
     compileSdk = 35
@@ -20,6 +22,7 @@ android {
         versionName = "1.6"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
         buildConfigField("String", "BRANDING_URL", "\"$apiBase/api/branding\"")
+        buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

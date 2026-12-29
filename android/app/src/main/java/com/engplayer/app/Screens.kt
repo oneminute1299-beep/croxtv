@@ -103,7 +103,7 @@ fun BrandedTextField(label: String, value: String, onChange: (String) -> Unit, m
 fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Unit, onRefreshBranding: suspend () -> Unit, onLogout: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val mac = remember { DeviceIdentity.mac(ctx) }
-    val qr = remember(mac) { activationQr(mac) }
+    remember(branding.siteUrl) { ActivationQrPayload.setSite(branding.siteUrl); branding.siteUrl }
     var state by remember { mutableStateOf(Activation()) }
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -286,7 +286,15 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
             BrandedTextField("Kullanıcı adı", username, { username = it; error = "" })
             BrandedTextField("Şifre", password, { password = it; error = "" }, password = true)
         } else {
-            BrandedTextField("Panel kodu", pcode, { pcode = it; error = "" }, placeholder = "Panel numarasını yazın (ör. 1111)")
+            if (selectedPanel.isNotBlank() || server.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.Link, contentDescription = null, tint = Cyan)
+                    Text("Panel: " + selectedPanel.ifBlank { "Seçildi" }, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    ActionButton("Değiştir", { selectedPanel = ""; server = ""; username = ""; password = "" })
+                }
+            }
+            if (selectedPanel.isBlank()) BrandedTextField("Panel kodu", pcode, { pcode = it; error = "" }, placeholder = "Panel numarasını yazın (ör. 1111)")
             LaunchedEffect(pcode) {
                 val c = pcode.trim()
                 if (c.isBlank()) return@LaunchedEffect
@@ -298,9 +306,9 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                     .onFailure { error = it.message ?: "Panel kodu bulunamadı." }
                 pcBusy = false
             }
-            Text("Panel kodunuz varsa yazın; sunucu adresi otomatik gelir. Kodunuz yoksa aşağıdan kendiniz seçin.",
+            if (selectedPanel.isBlank()) Text("Panel kodunuzu yazın ya da aşağıdan panel seçin.",
                 color = Color.LightGray, fontSize = 14.sp)
-            if (panels.isNotEmpty()) {
+            if (selectedPanel.isBlank() && panels.isNotEmpty()) {
                 Text("Panel seçin", color = Color.LightGray, fontSize = 15.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(panels) { panel ->
@@ -313,8 +321,11 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                     }
                 }
             }
-            BrandedTextField("Panel sunucu adresi", server, { server = it; selectedPanel = ""; error = "" },
-                placeholder = "https://iptv.sunucu.com:8080")
+            // Sunucu adresi hiçbir yerde gösterilmez: panel seçilince gizli tutulur.
+            if (panels.isEmpty() && selectedPanel.isBlank()) {
+                BrandedTextField("Panel sunucu adresi", server, { server = it; selectedPanel = ""; error = "" },
+                    placeholder = "https://iptv.sunucu.com:8080")
+            }
             BrandedTextField("Kullanıcı adı", username, { username = it; error = "" })
             BrandedTextField("Şifre", password, { password = it; error = "" }, password = true)
         }
