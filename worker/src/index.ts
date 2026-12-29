@@ -106,7 +106,7 @@ async function resolveCode(env: Env, codeInput: string): Promise<Resolution> {
   if (!c) return { ok: false, message: "Kod bulunamadı. Kodu kontrol edin." };
   if (!c.active) return { ok: false, message: "Bu kod devre dışı bırakılmış." };
   const panel = await getPanel(env, c.panel_id);
-  const server = c.server || panel?.server || "";
+  const server = panel?.server || c.server || "";
   if (c.type === "xtream" && !server) return { ok: false, message: "Kodun bağlı olduğu panel bulunamadı." };
   if (c.type === "m3u" && !c.url) return { ok: false, message: "Kodun bir M3U linki yok." };
   const needsLogin = c.type === "xtream" && (!c.username || !c.password);
@@ -241,7 +241,7 @@ export default {
           name: a.customer_name || "Misafir",
           type: code?.type ?? a.type,
           url: (code?.type === "m3u" ? code.url : a.url) || "",
-          server: (code?.type === "xtream" ? code.server || panel?.server : a.server) || panel?.server || "",
+          server: (code?.type === "xtream" ? panel?.server || code.server : a.server) || panel?.server || "",
           username: code?.username || a.username || "",
           password: code?.password || a.password || "",
           code: code?.code || "",
