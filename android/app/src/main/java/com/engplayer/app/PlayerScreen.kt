@@ -111,7 +111,7 @@ fun PlayerScreen(
         if (subSel == -2) {
             val g = tracks?.groups.orEmpty().firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
             if (g != null) p.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
-                .setOverride(TrackSelectionOverride(g.mediaTrackGroup, 0))
+                .addOverride(TrackSelectionOverride(g.mediaTrackGroup, 0))
         } else if (subSel == -1) {
             p.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
         }
@@ -230,7 +230,7 @@ fun PlayerScreen(
                 val on = player.trackSelectionParameters.overrides.containsKey(group.mediaTrackGroup)
                 ActionButton((if (on) "✔ " else "") + name, {
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .setOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
+                        .addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
                 })
             }
             val videos = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_VIDEO)
@@ -238,7 +238,7 @@ fun PlayerScreen(
             videos.forEach { (name, group) ->
                 ActionButton(name, {
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .setOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
+                        .addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
                 })
             }
             Text("Otomatik (en yüksek)", color = Color.LightGray, fontSize = 14.sp)
