@@ -529,12 +529,13 @@ CompositionLocalProvider(LocalAct provides { ui.lastAct++; ui.actTick++ }) {
 /** Oynatıcı alt şeridi için küçük buton. */
 @Composable
 private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null, act0: () -> Unit = {}) {
+    val lc = LocalAct.current()
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     // odakta bulunan buton parlak camgöbeği ile belirgin görünür
     Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).graphicsLayer { scaleX = if (f) 1.08f else 1f; scaleY = if (f) 1.08f else 1f }.clip(shape)
         .background(if (f) Cyan else Color(0x40FFFFFF)).border(3.dp, if (f) Color.White else Color.Transparent, shape)
-        .onFocusChanged { f = it.isFocused; if (it.isFocused) { act0(); LocalAct.current()() } }.onKeyEvent { act0(); LocalAct.current()(); false }.clickable { act0(); LocalAct.current()(); onClick() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+        .onFocusChanged { f = it.isFocused; if (it.isFocused) { act0(); lc() } }.onKeyEvent { act0(); lc(); false }.clickable { act0(); lc(); onClick() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = if (f) Color.Black else Color.White)
     }
 }
