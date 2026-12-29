@@ -206,7 +206,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.21", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.22", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -327,7 +327,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     val a = async { kindItems(p, StreamKind.LIVE) }
                     LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
                 }
-                LiveCache.curKey = LiveCache.keyOf(p.server, p.user); LiveCache.save()
+                LiveCache.curKey = LiveCache.keyOf(p.server, p.username); LiveCache.save()
             }
             loading = false
         }

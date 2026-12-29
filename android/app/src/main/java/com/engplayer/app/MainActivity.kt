@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Arka plan oynatma açıkken uygulamaya geri girildi: kaldığı kanalı aç.
-        if (active.isNotEmpty()) return
+        if (PlayerActivity.active.isNotEmpty()) return
         if (Prefs.resumeLast(this) && Session.playlist != null) {
             Prefs.setResumeLast(this, false)
             val list = LiveCache.list.ifEmpty { LiveCache.all }
@@ -135,6 +135,7 @@ class PlayerActivity : ComponentActivity() {
             val item = StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", intent.getStringExtra("icon") ?: "",
                 intent.getStringExtra("category") ?: "", "", kind, url = intent.getStringExtra("url") ?: "")
             if (item.name.isNotBlank()) Prefs.addHistory(this, item, item.url)
+            ui.curItem = item
         }
         setContent {
             EngTheme {
@@ -154,6 +155,7 @@ class PlayerActivity : ComponentActivity() {
                 LaunchedEffect(ui.curIndex) {
                     val ch = ui.channels.getOrNull(ui.curIndex) ?: return@LaunchedEffect
                     extraTitle = ch.name; extraLogo = ch.icon; extraStream = ch.id
+                    ui.curItem = ch.copy(url = ch.url.ifBlank { UrlBuilder.live(p, ch) })
                     extraUrl = ch.url.ifBlank { UrlBuilder.live(p, ch) }
                     // her izlenen kanal "Son 10 Kanal" için kaydedilir
                     if (ch.id != 0L) {
@@ -191,7 +193,8 @@ class PlayerActivity : ComponentActivity() {
                     }
                 }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
-                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i },
+                    // listeden kanal seçilince liste kapanır, yalnız sol üstte kanal adı görünür
+                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i; ui.showControls = false; ui.infoOnly = false },
                     onPickItem = { ch -> pickItem(ch) },
                     onExternal = { ch -> runCatching {
                         startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -214,13 +217,14 @@ class PlayerActivity : ComponentActivity() {
         when (keyCode) {
             // OK: katmanı aç (kapalıysa). Açıksa odak kanallara gider.
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                if (!ui.overlay && live) { ui.overlay = true; ui.showControls = true; return true }
+                // canlıda ORTA (OK): doğrudan kanal listesi, alt butonlar çıkmaz
+                if (!ui.overlay && live) { ui.overlay = true; ui.showControls = false; ui.infoOnly = false; ui.quickPanel = false; return true }
                 if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false; return true }
             }
             // canlıda ▲▼/bilgi: doğrudan kanal listesi; film/dizide kontrolleri aç
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO ->
                 if (live) {
-                    if (!ui.overlay) { ui.overlay = true; ui.showControls = true; ui.infoOnly = false; ui.quickPanel = false; return true }
+                    if (!ui.overlay) { ui.overlay = true; ui.showControls = false; ui.infoOnly = false; ui.quickPanel = false; return true }
                 } else if (!ui.showControls) { ui.showControls = true; return true }
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
             // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)

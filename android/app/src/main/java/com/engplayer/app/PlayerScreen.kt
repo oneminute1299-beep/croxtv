@@ -3,6 +3,8 @@ package com.engplayer.app
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -72,6 +74,8 @@ class PlayerUi {
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
     var player: ExoPlayer? = null
+    /** Oynayan yayın (favori / harici oynatıcı için). */
+    var curItem by mutableStateOf<StreamItem?>(null)
     fun seek(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
 }
 
@@ -160,7 +164,8 @@ fun PlayerScreen(
     val playReq = remember { FocusRequester() }
     var focusedKey by remember { mutableStateOf(0) }
     // kontroller açılınca odak ilerleme çubuğunda (film/dizi): ◄► ile sar, ▼ ile butonlara in
-    LaunchedEffect(ui.showControls) { if (ui.showControls && !ui.infoOnly && !ui.overlay) { delay(80); runCatching { if (!live && dur > 0) seekReq.requestFocus() else playReq.requestFocus() } } }
+    // kumanda açılınca odak "▶ Oynat / Durdur" üzerinde başlar (ilerleme çubuğu yok)
+    LaunchedEffect(ui.showControls) { if (ui.showControls && !ui.infoOnly && !ui.overlay) { delay(80); runCatching { playReq.requestFocus() } } }
     // 5 sn hareketsizlikte otomatik gizlenir (kategori listesi açıkken gizlenmez)
     // kanal değişince (CH+/- ya da seçim) hızlı panel ve liste kapanır
     LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
@@ -190,92 +195,77 @@ fun PlayerScreen(
 
         if (error.isNotBlank()) Text(error, color = Accent, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center).padding(30.dp))
 
-        if (ui.showControls) {
-            // bilgi çubuğu (MyDream: sol altta kanal bilgisi, sağ altta saat/tarih/çözünürlük)
+        // kanal adı/saat SOL ÜSTTE; butonlar en altta ince şeritte
+        if (ui.showControls && !ui.infoOnly) {
             val vs = player.videoSize
             val res = if (vs.width > 0) "${vs.width}X${vs.height}" else "…"
-            if (!ui.infoOnly) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 22.dp, vertical = 10.dp),
+            val catName = LiveCache.cats.firstOrNull { it.id == ui.channels.getOrNull(ui.curIndex)?.categoryId }?.name ?: category
+            val num = if (live && ui.curIndex >= 0) "%04d | ".format(ui.curIndex + 1) else ""
+            Row(Modifier.align(Alignment.TopStart).padding(16.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(5.dp)))
+                if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(5.dp)))
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    val num = if (live && ui.curIndex >= 0) "%04d | ".format(ui.curIndex + 1) else ""
-                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val catName = LiveCache.cats.firstOrNull { it.id == ui.channels.getOrNull(ui.curIndex)?.categoryId }?.name ?: category
-                    Text((if (live) (if (epg.isBlank()) "EPG Bilgisi Yok" else epg) else catName) + (if (catName.isNotBlank()) "   ·   Kategori: $catName" else ""),
-                        color = Color.LightGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column {
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val sub = if (live) (if (epg.isBlank()) "EPG Bilgisi Yok" else epg) else (if (dur > 0) "${fmt(pos)} / ${fmt(dur)}" else "")
+                    Text(sub + (if (catName.isNotBlank()) "  ·  $catName" else ""), color = Color.LightGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Spacer(Modifier.width(16.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(clock + "  " + java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date()), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(res, color = Cyan, fontSize = 13.sp)
+                    Text(clock + "  " + java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date()), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(res, color = Cyan, fontSize = 12.sp)
                 }
             }
-            else Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 22.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(5.dp)))
-                Spacer(Modifier.width(12.dp))
-                val num = if (live && ui.curIndex >= 0) "%04d | ".format(ui.curIndex + 1) else ""
-                Column(Modifier.weight(1f)) {
-                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!live && dur > 0) Text("${fmt(pos)} / ${fmt(dur)}", color = Color.LightGray, fontSize = 14.sp)
+        }
+        // kanal değişince yalnız SOL ÜSTTE kanal adı (alt butonlar çıkmaz)
+        if (ui.showControls && ui.infoOnly && !ui.overlay) {
+            val num = if (live && ui.curIndex >= 0) "%04d | ".format(ui.curIndex + 1) else ""
+            Column(Modifier.align(Alignment.TopStart).padding(16.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(5.dp)))
+                    Spacer(Modifier.width(10.dp))
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(clock, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (live) Text(if (epg.isBlank()) "EPG Bilgisi Yok" else epg, color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
             }
-            // alt kumanda çubuğu (kanal değişince yalnız bilgi çubuğu)
-            Column(Modifier.align(Alignment.BottomCenter).offset(y = (-64).dp).fillMaxWidth().padding(horizontal = 22.dp)) {
+        }
+        // alt kumanda şeridi: yalnız ◄ ile açılır. Film/dizide ilerleme çubuğu YOK (5 sn sarım kullanılır),
+        // odak doğrudan "▶ Oynat / Durdur" butonunda başlar.
+        if (ui.showControls && !ui.infoOnly && !ui.overlay) {
+            val curItem = ui.curItem
+            var favOn by remember { mutableStateOf(false) }
+            LaunchedEffect(ui.curIndex, curItem) { favOn = curItem != null && Prefs.isFav(ctx, curItem) }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 16.dp, vertical = 6.dp)) {
                 if (!live && dur > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmt(pos), color = Color.White, fontSize = 14.sp)
-                        Slider(value = pos.toFloat(), onValueChange = { player.seekTo(it.toLong()) },
-                            valueRange = 0f..dur.toFloat(), colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan),
-                            // çubuk odaktayken her ◄► basışı 1 dakika atlar
-                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(seekReq)
-                            .onFocusChanged { if (it.isFocused) focusedKey++ }
-                            .onKeyEvent { e ->
-                                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                when (e.nativeKeyEvent.keyCode) {
-                                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { ui.seek(60000); focusedKey++; true }
-                                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { ui.seek(-60000); focusedKey++; true }
-                                    else -> false
-                                }
-                            })
-                        Text(fmt(dur), color = Color.White, fontSize = 14.sp)
+                        Text(fmt(pos), color = Color.White, fontSize = 13.sp)
+                        androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp).height(5.dp), color = Cyan, trackColor = Color(0xFF3A4048))
+                        Text(fmt(dur), color = Color.White, fontSize = 13.sp)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    if (live && ui.channels.isNotEmpty()) {
-                        ActionButton("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
-                    } else {
-                        ActionButton("⏪ -1dk", { ui.seek(-60000) })
-                        ActionButton("⏪ -30sn", { ui.seek(-30000) })
-                    }
-                    if (live) {
-                        val curCh = ui.channels.getOrNull(ui.curIndex)
-                        var favOn by remember { mutableStateOf(false) }
-                        LaunchedEffect(ui.curIndex, curCh?.id) { favOn = curCh != null && Prefs.isFav(ctx, curCh) }
-                        ActionButton(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", {
-                            curCh?.let { Prefs.toggleFavItem(ctx, it); favOn = Prefs.isFav(ctx, it) }
-                        }, requester = playReq)
-                    } else
-                    ActionButton(if (playing) "⏸ Durdur" else "▶ Oynat", { if (player.isPlaying) player.pause() else player.play() }, requester = if (live || dur <= 0) playReq else null)
-                    if (live && ui.channels.isNotEmpty()) {
-                        ActionButton("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
-                    } else {
-                        ActionButton("⏩ +30sn", { ui.seek(30000) })
-                        ActionButton("⏩ +1dk", { ui.seek(60000) })
-                    }
-                    if (!live) ActionButton("Hız ${speed}x", {
+                    SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play() }, playReq)
+                    if (live && ui.channels.isNotEmpty()) SmallBtn("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
+                    else { SmallBtn("⏪ -30sn", { ui.seek(-30000) }); SmallBtn("⏪ -1dk", { ui.seek(-60000) }) }
+                    if (live && ui.channels.isNotEmpty()) SmallBtn("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
+                    else { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
+                    if (!live) SmallBtn("Hız ${speed}x", {
                         val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                         speed = n[(n.indexOf(speed) + 1).mod(n.size)]
                         player.setPlaybackSpeed(speed)
                     })
-                    // ana ekrana dön (oynatıcıyı kapat, menüye geri dön)
-                    ActionButton("⌂ Ana Sayfa", { (ctx as? PlayerActivity)?.exitByUser() })
-                    ActionButton(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
-                    if (live) ActionButton(if (ui.overlay) "⛶ Tam Ekran" else "☰ Liste (OK)", { ui.overlay = !ui.overlay; ui.showControls = true })
-                    ActionButton("Altyazı", { showSubMenu = true })
-                    ActionButton("Kalite / Ses", { showTrackMenu = true })
+                    SmallBtn(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", {
+                        curItem?.let { Prefs.toggleFavItem(ctx, it); favOn = Prefs.isFav(ctx, it)
+                            android.widget.Toast.makeText(ctx, if (Prefs.isFav(ctx, it)) "★ Favorilere eklendi" else "Favoriden çıkarıldı", android.widget.Toast.LENGTH_SHORT).show() }
+                    })
+                    if (live) SmallBtn("☰ Kanal Listesi", { ui.overlay = true; ui.showControls = false; ui.infoOnly = false })
+                    SmallBtn("⌂ Ana Sayfa", { (ctx as? PlayerActivity)?.exitByUser() })
+                    SmallBtn(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
+                    SmallBtn("Altyazı", { showSubMenu = true })
+                    SmallBtn("Kalite / Ses", { showTrackMenu = true })
+                    if (!live) curItem?.let { SmallBtn("Harici Oynatıcı", { onExternal(it) }) }
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -368,13 +358,14 @@ fun PlayerScreen(
             val curCh = ui.channels.getOrNull(ui.curIndex)
             val curFav = curCh != null && "LIVE-${curCh.id}" in favIds
             LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
-            Row(Modifier.align(Alignment.TopStart).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
+            Row(Modifier.align(Alignment.TopStart).padding(top = 36.dp).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.width(230.dp)) {
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { SmallCard("★ Favorilerim (${favList.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
                         item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
+                        item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
                         itemsIndexed(LiveCache.cats, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
                     }
                 }
@@ -420,7 +411,7 @@ fun PlayerScreen(
             }
             // kumandayı göster
             Text("OK: izle / tekrar OK: tam ekran   Basılı tut / KIRMIZI: seçenekler   ◄: kategoriler   CH+/CH-: kanal   Geri: kapat", color = Color.LightGray,
-                fontSize = 13.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 6.dp).background(Color(0x99000000)).padding(6.dp))
+                fontSize = 12.sp, maxLines = 1, modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp).background(Color(0x99000000)).padding(6.dp))
         }
 
         ui.channelMenuFor?.let { ch ->
@@ -481,6 +472,18 @@ fun PlayerScreen(
             }
             ActionButton("Ekran modu: " + listOf("Uyarla", "Doldur", "Geril", "Kırp")[resize], { resize = (resize + 1) % 4 })
         }
+    }
+}
+
+/** Oynatıcı alt şeridi için küçük buton. */
+@Composable
+private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
+    Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).clip(shape)
+        .background(if (f) Color(0xFF172A33) else Color(0x40FFFFFF)).border(2.dp, if (f) Cyan else Color.Transparent, shape)
+        .clickable(onClick = onClick).onFocusChanged { f = it.isFocused }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
