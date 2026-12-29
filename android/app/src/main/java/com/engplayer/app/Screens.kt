@@ -91,11 +91,11 @@ fun ExitDialog(onCancel: () -> Unit, onExit: () -> Unit) {
 
 @Composable
 fun BrandedTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, password: Boolean = false, requester: FocusRequester? = null, placeholder: String = "") {
-    var visible by remember { mutableStateOf(false) }
+    // Şifre artık gizlenmiyor: yanlış yazılan şifre görülebilsin.
     OutlinedTextField(value, onChange, label = { Text(label) }, placeholder = if (placeholder.isNotBlank()) { { Text(placeholder) } } else null, singleLine = true,
-        visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text),
-        trailingIcon = if (password) { { IconButton(onClick = { visible = !visible }) { Icon(Icons.Filled.Visibility, "Şifreyi göster") } } } else null,
+        visualTransformation = VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+        trailingIcon = null,
         modifier = modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier))
 }
 
@@ -278,8 +278,8 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.Link, contentDescription = null, tint = Cyan)
                 Column(Modifier.weight(1f)) {
-                    Text("Bağlı panel: " + selectedPanel.ifBlank { server }, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Sunucu: " + server, color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                    Text("Bağlı panel: " + selectedPanel.ifBlank { "Aktif" }, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Kullanıcı adınızı ve şifrenizi girin.", color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
                 }
                 ActionButton("Panel değiştir", { boundPanel = false; selectedPanel = ""; server = ""; username = ""; password = "" })
             }

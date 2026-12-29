@@ -102,15 +102,26 @@ class XtreamClient(private val p: Playlist) {
     private suspend fun callArr(url: String): JSONArray {
         val t = get(url).trim()
         if (t.startsWith("[")) return JSONArray(t)
-        if (t.startsWith("{")) return JSONArray().put(JSONObject(t))
+        if (t.startsWith("{")) {
+            val o = JSONObject(t)
+            if (o.has("user_info") || o.has("server_info") || o.has("info")) return JSONArray()
+            return JSONArray().put(o)
+        }
         return JSONArray()
     }
 
+    private fun catAction(kind: StreamKind) = when (kind) {
+        StreamKind.LIVE -> "get_live_categories"; StreamKind.MOVIE -> "get_vod_categories"; StreamKind.SERIES -> "get_series_categories"
+    }
+    private fun streamAction(kind: StreamKind) = when (kind) {
+        StreamKind.LIVE -> "get_live_streams"; StreamKind.MOVIE -> "get_vod_streams"; StreamKind.SERIES -> "get_series"
+    }
+
     suspend fun categories(kind: StreamKind): List<Category> =
-        parseCats(callArr("$base/player_api.php?$auth&action=get_${kind.api}_categories"))
+        parseCats(callArr("$base/player_api.php?$auth&action=${catAction(kind)}"))
 
     suspend fun streams(kind: StreamKind): List<StreamItem> =
-        parseList(callArr("$base/player_api.php?$auth&action=get_${kind.api}_streams"), kind).sortedBy { it.name.lowercase() }
+        parseList(callArr("$base/player_api.php?$auth&action=${streamAction(kind)}"), kind).sortedBy { it.name.lowercase() }
 
     suspend fun seriesInfo(seriesId: Long): List<Season> = withContext(Dispatchers.IO) {
         val o = obj(get("$base/player_api.php?$auth&action=get_series_info&series_id=$seriesId"))

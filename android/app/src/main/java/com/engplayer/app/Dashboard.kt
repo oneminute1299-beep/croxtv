@@ -199,7 +199,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.3", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.4", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -618,6 +618,7 @@ fun HistoryScreen(p: Playlist) {
 fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit, branding: Branding) {
     val ctx = LocalContext.current
     var showCats by remember { mutableStateOf(false) }
+    var bgPlay by remember { mutableStateOf(Prefs.backgroundPlay(ctx)) }
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.width(330.dp).verticalScroll(rememberScrollState())) {
             Text("Hesap", fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -625,10 +626,13 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             listOf("Üyelik adı" to activation.name, "Kullanıcı adı" to activation.username, "Bitiş tarihi" to formatExpiry(expires),
                 "MAC adresi" to DeviceIdentity.mac(ctx), "Versiyon" to BuildConfig.VERSION_NAME,
                 "Bağlantı türü" to if (activation.type == "xtream") "Xtream Codes" else "M3U",
-                "Panel" to activation.panel, "Aktivasyon API" to Net.base).forEach { (k, v) ->
+                "Panel" to activation.panel).forEach { (k, v) ->
                 Text(k, color = Color.Gray, fontSize = 13.sp)
                 Text(v.ifBlank { "Belirtilmemiş" }, fontSize = 17.sp, modifier = Modifier.padding(bottom = 10.dp))
             }
+            ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())
+            Text(if (bgPlay) "Uygulamadan çıkıp geri girdiğinizde kanal kaldığı yerden oynamaya devam eder."
+                else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             ActionButton("Kategorileri düzenle", { showCats = !showCats }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())

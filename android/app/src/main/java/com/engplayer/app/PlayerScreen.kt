@@ -48,6 +48,9 @@ import java.io.File
 /** Oynatıcıdaki kumanda tuşları için durum (MainActivity/PlayerActivity tarafından yönetilir). */
 class PlayerUi {
     var showControls by mutableStateOf(true)
+    /** OK ile açılan kategoriler + kanallar katmanı. CH+/- bilgi çubuğunu gösterir ama katmanı açmaz. */
+    var overlay by mutableStateOf(false)
+    var overlayFor by mutableStateOf(-1L)
     var curIndex by mutableStateOf(-1)
     var channels: List<StreamItem> = emptyList()
     var player: ExoPlayer? = null
@@ -119,10 +122,12 @@ fun PlayerScreen(
     }
     // ekran modu: 0 uyarla, 1 doldur, 2 geril, 3 kırp
     var resize by remember { mutableIntStateOf(0) }
-    BackHandler { (ctx as? PlayerActivity)?.finish() }
+    BackHandler {
+        if (ui.overlay) { ui.overlay = false; ui.showControls = true } else (ctx as? PlayerActivity)?.let { (it as PlayerActivity).exitByUser() }
+    }
 
     // kumanda otomatik gizleme
-    LaunchedEffect(ui.showControls) { if (ui.showControls) { delay(7000); ui.showControls = false } }
+    LaunchedEffect(ui.showControls, ui.overlay) { if (ui.showControls && !ui.overlay) { delay(6000); if (!ui.overlay) ui.showControls = false } }
 
     var showSubMenu by remember { mutableStateOf(false) }
     var showTrackMenu by remember { mutableStateOf(false) }
@@ -191,6 +196,7 @@ fun PlayerScreen(
                         player.setPlaybackSpeed(speed)
                     })
                     ActionButton(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
+                    if (live) ActionButton(if (ui.overlay) "⛶ Tam Ekran" else "☰ Liste (OK)", { ui.overlay = !ui.overlay; ui.showControls = true })
                     ActionButton("Altyazı", { showSubMenu = true })
                     ActionButton("Kalite / Ses", { showTrackMenu = true })
                     Spacer(Modifier.weight(1f))
@@ -199,7 +205,7 @@ fun PlayerScreen(
         }
 
         // sağdaki kanal listesi (kategoriler + kanallar)
-        if (live && ui.channels.isNotEmpty() && ui.showControls) {
+        if (live && ui.channels.isNotEmpty() && ui.overlay) {
             var pcat by remember { mutableStateOf("") }
             val base = LiveCache.all.takeIf { it.isNotEmpty() } ?: ui.channels
             val list = if (pcat.isBlank()) ui.channels else base.filter { it.categoryId == pcat }
@@ -207,7 +213,8 @@ fun PlayerScreen(
             val state = rememberLazyListState()
             LaunchedEffect(list, curName) { list.indexOfFirst { it.name == curName }.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
             val chReq = remember { FocusRequester() }
-            LaunchedEffect(pcat) { runCatching { chReq.requestFocus() } }
+            LaunchedEffect(pcat, ui.overlay) { runCatching { chReq.requestFocus() } }
+            LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = ui.channels.getOrNull(ui.curIndex)?.id ?: -1L }
             Row(Modifier.align(Alignment.TopStart).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (LiveCache.cats.isNotEmpty()) LazyColumn(Modifier.width(230.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -216,11 +223,20 @@ fun PlayerScreen(
                 }
                 LazyColumn(state = state, modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     itemsIndexed(list, key = { i, it -> "${it.id}-${i}" }) { i, ch ->
-                        FocusCard({ LiveCache.list = list; LiveCache.index = i; onPickChannel(i) }, Modifier.fillMaxWidth(),
-                            if (i == 0) chReq else null, RoundedCornerShape(6.dp)) {
+                        val isCur = ch.id == ui.channels.getOrNull(ui.curIndex)?.id
+                        FocusCard({
+                            if (ui.overlayFor == ch.id && isCur) {
+                                // aynı kanala ikinci kez basınca: tam ekran
+                                ui.overlay = false; ui.showControls = false
+                            } else {
+                                // ilk basış: kanal hemen değişir, liste ekranda kalır
+                                LiveCache.list = list; LiveCache.index = i; onPickChannel(i); ui.overlayFor = ch.id
+                            }
+                        }, Modifier.fillMaxWidth(), if (i == 0) chReq else null, RoundedCornerShape(6.dp)) {
                             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("%03d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
-                                Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                                Text("%03d".format(i + 1), color = if (isCur) Color.White else Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                                Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp,
+                                    color = if (isCur) Cyan else Color.White)
                             }
                         }
                     }

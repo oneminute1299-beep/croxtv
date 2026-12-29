@@ -210,6 +210,12 @@ object Prefs {
     fun clearActivation(ctx: Context) = p(ctx).edit().remove("activation").apply()
     fun deviceMac(ctx: Context): String? = p(ctx).getString("device_mac", null)
     fun setDeviceMac(ctx: Context, mac: String) = p(ctx).edit().putString("device_mac", mac).apply()
+    /** Arka plana alınca yayın sürsün mü (varsayılan: kapalı = uygulama çıkış yapar). */
+    fun backgroundPlay(ctx: Context): Boolean = p(ctx).getBoolean("background_play", false)
+    fun setBackgroundPlay(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("background_play", on).apply()
+    /** Arka plan oynatma açıkken geri girince kaldığı yayına dönmek için. */
+    fun resumeLast(ctx: Context): Boolean = p(ctx).getBoolean("resume_last", false)
+    fun setResumeLast(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("resume_last", on).apply()
     fun pin(ctx: Context): String = p(ctx).getString("pin", "8876") ?: "8876"
     fun setPin(ctx: Context, pin: String) = p(ctx).edit().putString("pin", pin).apply()
 

@@ -68,6 +68,17 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        // Arka plan oynatma açıkken uygulamaya geri girildi: kaldığı kanalı aç.
+        if (Prefs.resumeLast(this) && Session.playlist != null) {
+            Prefs.setResumeLast(this, false)
+            val list = LiveCache.list.ifEmpty { LiveCache.all }
+            val i = LiveCache.index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+            if (list.isNotEmpty()) { LiveCache.list = list; LiveCache.index = i; playItem(this, Session.playlist!!, list[i], list) }
+        }
+    }
 }
 
 class PlayerActivity : ComponentActivity() {
@@ -142,8 +153,13 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> if (!ui.showControls) { ui.showControls = true; return true }
+            // OK: katmanı aç (kapalıysa). Açıksa odak kanallara gider.
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (!ui.overlay && live) { ui.overlay = true; ui.showControls = true; return true }
+                if (!ui.showControls) { ui.showControls = true; return true }
+            }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO ->
+                if (!ui.showControls) { ui.showControls = true; return true }
             KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; ui.seek(-10000); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; ui.seek(10000); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { ui.seek(-30000); return true }
@@ -155,12 +171,35 @@ class PlayerActivity : ComponentActivity() {
 
     private fun channel(step: Int): Boolean {
         if (LiveCache.list.isEmpty()) return false
+        // CH+ / CH- yalnızca kanalı atlar; kanal listesi (katman) açılmaz.
         ui.curIndex = LiveCache.step(step)
+        LiveCache.index = ui.curIndex
+        ui.overlay = false
         ui.showControls = true
         return true
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
+
+    /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */
+    fun exitByUser() {
+        Prefs.setResumeLast(this, false)
+        finish()
+    }
+
+    // Arka plana alınınca: varsayılan olarak yayın durur ve uygulama kapanır (panelde takılı kalmaz).
+    // Ayarlardan "Arka planda oynatmayı sürdür" açıksa yayın devam eder ve geri girince aktif olur.
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing || isChangingConfigurations) return
+        if (Prefs.backgroundPlay(this)) {
+            Prefs.setResumeLast(this, true)
+        } else {
+            ui.player?.pause()
+            finish()
+        }
+    }
+
     private fun hideBars() {
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
