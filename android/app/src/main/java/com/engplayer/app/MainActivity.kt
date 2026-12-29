@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) { branding = BrandingLoader.load(this@MainActivity) }
                 LaunchedEffect(activation) {
                     activation?.takeIf { it.status == "active" }?.let { a ->
-                        if (Session.playlist == null || Session.playlist!!.server != a.server || Session.playlist!!.user != a.username) activatePlaylist(this@MainActivity, a)
+                        if (Session.playlist == null || Session.playlist!!.server != a.server || Session.playlist!!.username != a.username) activatePlaylist(this@MainActivity, a)
                     }
                 }
                 // Açılışta sunucudan güncel giriş bilgisi çekilir: panel URL'si, kod ya da M3U linki
