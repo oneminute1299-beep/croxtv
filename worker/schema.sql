@@ -50,3 +50,7 @@ CREATE INDEX IF NOT EXISTS idx_activations_code ON activations(code_id);
 
 -- 002: paneller için kısa panel kodu (müşteri sadece bu kodu + kullanıcı adı/şifre girer)
 -- Mevcut kurulumlarda: wrangler d1 execute croxtv --remote --file=./migrations/002_panel_code.sql
+
+-- 003: yönetici girişi (e-posta + şifre) ve oturumlar
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admin_sessions (token TEXT PRIMARY KEY, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));

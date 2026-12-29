@@ -31,6 +31,19 @@
     return parts ? parts.join(":") : "";
   }
 
+  function xtreamFromLink(u) {
+    try {
+      const url = new URL(u);
+      if (!/\/get\.php$/i.test(url.pathname)) return null;
+      const username = url.searchParams.get("username"), password = url.searchParams.get("password");
+      return username && password ? { server: url.origin, username, password } : null;
+    } catch (_) { return null; }
+  }
+
+  $("url").addEventListener("change", () => {
+    const x = xtreamFromLink($("url").value.trim());
+    if (x) toast("Bu bir Xtream panel linki. Giriş yapılırken panel olarak otomatik açılacak.", "ok");
+  });
   $("mac").value = normMac(qs.get("mac") || "");
   $("mac").addEventListener("input", e => (e.target.value = normMac(e.target.value)));
   $("delMac").addEventListener("input", e => (e.target.value = normMac(e.target.value)));
@@ -160,6 +173,12 @@
     } else {
       body.url = $("url").value.trim();
       if (!/^https?:\/\//i.test(body.url)) return toast("Geçerli bir M3U / M3U8 linki girin", "err");
+      const x = xtreamFromLink(body.url);
+      if (x) { // get.php?username=...&password=... → panel olarak aç
+        state.mode = "xtream";
+        Object.assign(body, { type: "xtream", server: x.server, username: x.username, password: x.password });
+        delete body.url; delete body.panelId;
+      }
     }
 
     const btn = $("submit");

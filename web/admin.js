@@ -46,7 +46,9 @@
       if (!r.ok) return showLogin();
       $("login").hidden = true;
       $("app").hidden = false;
-      refreshPanels().then(() => switchTab("devices"));
+      refreshPanels();
+      loadMe();
+      switchTab(ME.hasLogin === false ? "account" : "devices");
     } catch (e) {
       showLogin();
     }
@@ -56,26 +58,45 @@
     $("login").hidden = false;
   }
   $("loginBtn").onclick = async () => {
-    TOKEN = $("token").value;
+    const email = $("email").value.trim();
+    const password = $("token").value;
+    if (!email || !password) return toast("E-posta ve şifre girin", "err");
     try {
-      const r = await fetch(API + "/api/admin/check", { headers: { "X-Admin-Token": TOKEN } });
-      if (!r.ok) return toast("Şifre hatalı", "err");
+      const res = await fetch(API + "/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      const r = await res.json().catch(() => ({}));
+      if (r.status !== "ok") return toast(r.message || "E-posta veya şifre hatalı", "err");
+      TOKEN = r.token;
       localStorage.setItem("crox_admin", TOKEN);
+      $("token").value = "";
+      if (r.firstLogin) {
+        // İlk giriş: kendi şifresini belirle
+        toast("Hoş geldin. Kendi şifreni belirle.", "ok");
+        await tryLogin();
+        switchTab("account");
+        return;
+      }
       tryLogin();
     } catch (e) {
       toast("Sunucuya ulaşılamadı", "err");
     }
   };
   $("token").addEventListener("keydown", e => e.key === "Enter" && $("loginBtn").click());
-  $("logout").onclick = () => { localStorage.removeItem("crox_admin"); TOKEN = ""; showLogin(); };
+  $("email").addEventListener("keydown", e => e.key === "Enter" && $("loginBtn").click());
+  $("logout").onclick = async () => {
+    try { await fetch(API + "/api/admin/logout", { method: "POST", headers: { "X-Admin-Token": TOKEN } }); } catch (_) {}
+    localStorage.removeItem("crox_admin"); TOKEN = ""; showLogin();
+  };
+  let ME = {};
+  async function loadMe() { ME = (await api("/api/admin/me")) || {}; $("who").textContent = ME.email || ""; $("who").hidden = !ME.email; }
 
   document.querySelectorAll(".nav button").forEach(b => (b.onclick = () => switchTab(b.dataset.tab)));
   function switchTab(tab) {
     document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-    ["devices", "codes", "panels"].forEach(t => ($("tab-" + t).hidden = t !== tab));
+    ["devices", "codes", "panels", "account"].forEach(t => ($("tab-" + t).hidden = t !== tab));
     if (tab === "devices") renderDevices();
     if (tab === "codes") renderCodes();
     if (tab === "panels") renderPanels();
+    if (tab === "account") renderAccount();
   }
 
   async function refreshPanels() {
@@ -267,6 +288,28 @@
       toast(r.message || "Kaydedilemedi", "err");
       return false;
     });
+  }
+
+  /* ---------- hesap ---------- */
+  function renderAccount() {
+    const sec = $("tab-account");
+    sec.innerHTML = "";
+    const email = el("input", { type: "email", value: ME.email || "", placeholder: "ornek@gmail.com", autocomplete: "username" });
+    const p1 = el("input", { type: "password", placeholder: "En az 6 karakter", autocomplete: "new-password" });
+    const p2 = el("input", { type: "password", placeholder: "Şifreyi tekrar yaz", autocomplete: "new-password" });
+    sec.append(el("div", { class: "head" },
+      el("div", {}, el("h1", {}, "Hesap"), el("p", { class: "sub" }, ME.hasLogin === false ? "Kendi e-postanı ve şifreni belirle. Bundan sonra yönetim paneline bunlarla gireceksin." : "Yönetici e-postasını ve şifresini değiştir."))));
+    const box = el("div", { class: "card", style: "max-width:460px;margin:0" },
+      field("E-posta", email), field("Yeni şifre", p1), field("Yeni şifre (tekrar)", p2),
+      el("button", { class: "btn", onclick: async () => {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) return toast("Geçerli bir e-posta girin", "err");
+        if (p1.value.length < 6) return toast("Şifre en az 6 karakter olmalı", "err");
+        if (p1.value !== p2.value) return toast("Şifreler aynı değil", "err");
+        const r = await api("/api/admin/account", { method: "POST", body: JSON.stringify({ email: email.value, password: p1.value }) });
+        if (r.ok) { toast("Kaydedildi. Artık bu e-posta ve şifreyle girebilirsin.", "ok"); p1.value = ""; p2.value = ""; await loadMe(); renderAccount(); }
+        else toast(r.message || "Kaydedilemedi", "err");
+      } }, "Kaydet"));
+    sec.append(box);
   }
 
   tryLogin();

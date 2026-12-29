@@ -316,6 +316,17 @@ object Session {
 }
 
 object UrlBuilder {
+    /** get.php?username=..&password=.. linki bir Xtream panelidir; panel olarak açılır. */
+    fun xtreamFromLink(raw: String): Triple<String, String, String>? {
+        val u = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return null
+        if (u.path.orEmpty().trimEnd('/') != "/get.php" && !u.path.orEmpty().endsWith("/get.php")) return null
+        val q = u.rawQuery.orEmpty().split("&").mapNotNull { it.split("=", limit = 2).takeIf { p -> p.size == 2 } }
+            .associate { java.net.URLDecoder.decode(it[0], "UTF-8") to java.net.URLDecoder.decode(it[1], "UTF-8") }
+        val user = q["username"].orEmpty(); val pass = q["password"].orEmpty()
+        if (user.isBlank() || pass.isBlank()) return null
+        return Triple("${u.scheme}://${u.authority}", user, pass)
+    }
+
     fun clean(server: String) = server.trim().trimEnd('/').let {
         if (!it.startsWith("http")) "http://$it" else it
     }

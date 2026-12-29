@@ -336,14 +336,16 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                             loaded = true
                             onPollRestart()
                         } else {
+                            val x = if (type == 0) UrlBuilder.xtreamFromLink(url) else null
+                            val isXt = type == 1 || x != null
                             val activation = Activation(
                                 status = "active", name = name.ifBlank { "Abone" },
-                                type = if (type == 0) "m3u" else "xtream",
-                                url = if (type == 0) url.trim() else "",
-                                server = if (type == 1) UrlBuilder.clean(server) else "",
-                                username = if (type == 1) username.trim() else "",
-                                password = if (type == 1) password else "",
-                                panel = if (type == 1) selectedPanel.ifBlank {
+                                type = if (isXt) "xtream" else "m3u",
+                                url = if (!isXt) url.trim() else "",
+                                server = if (isXt) UrlBuilder.clean(x?.first ?: server) else "",
+                                username = if (isXt) (x?.second ?: username.trim()) else "",
+                                password = if (isXt) (x?.third ?: password) else "",
+                                panel = if (isXt) selectedPanel.ifBlank {
                                     panels.firstOrNull { UrlBuilder.clean(it.server) == UrlBuilder.clean(server) }?.name.orEmpty()
                                 } else ""
                             )
@@ -400,14 +402,16 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
         scope.launch {
             busy = true
             runCatching {
+                val x = if (type == 0) UrlBuilder.xtreamFromLink(url) else null
+                val isXt = type == 1 || x != null
                 val activation = Activation(
                     status = "active", name = name.ifBlank { "Abone" },
-                    type = if (type == 0) "m3u" else "xtream",
-                    url = if (type == 0) url.trim() else "",
-                    server = if (type == 1) UrlBuilder.clean(server) else "",
-                    username = if (type == 1) username.trim() else "",
-                    password = if (type == 1) password else "",
-                    panel = if (type == 1) panels.firstOrNull { UrlBuilder.clean(it.server) == UrlBuilder.clean(server) }?.name.orEmpty() else ""
+                    type = if (isXt) "xtream" else "m3u",
+                    url = if (!isXt) url.trim() else "",
+                    server = if (isXt) UrlBuilder.clean(x?.first ?: server) else "",
+                    username = if (isXt) (x?.second ?: username.trim()) else "",
+                    password = if (isXt) (x?.third ?: password) else "",
+                    panel = if (isXt) panels.firstOrNull { UrlBuilder.clean(it.server) == UrlBuilder.clean(server) }?.name.orEmpty() else ""
                 )
                 activatePlaylist(ctx, activation)
                 onActive()

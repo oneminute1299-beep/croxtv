@@ -1,0 +1,2 @@
+User-agent: *
+Disallow: /crox-panel-7q4m.html

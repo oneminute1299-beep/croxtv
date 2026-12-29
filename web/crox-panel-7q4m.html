@@ -9,15 +9,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body class="panel-bg">
 <div id="login" class="card login-box" hidden>
   <img src="img/logo.png" alt="CROX TV" />
   <h2 style="margin-top:20px">Yönetici Girişi</h2>
-  <div class="field" style="text-align:left"><label for="token">Yönetici şifresi</label><input id="token" type="password" autocomplete="current-password" /></div>
+  <div class="field" style="text-align:left"><label for="email">E-posta</label><input id="email" type="email" autocomplete="username" placeholder="ornek@gmail.com" /></div>
+  <div class="field" style="text-align:left"><label for="token">Şifre</label><input id="token" type="password" autocomplete="current-password" /></div>
   <button class="btn" id="loginBtn">Giriş Yap</button>
-  <p class="sub" style="margin-top:14px"><a href="index.html">← Aktivasyon sayfası</a></p>
+  <p class="sub" style="margin-top:14px">İlk girişte e-postanı yaz, şifre alanına kurulumdaki yönetici şifresini gir.</p>
 </div>
 
 <div id="app" hidden>
@@ -29,9 +30,10 @@
         <button data-tab="devices" class="on">Cihazlar</button>
         <button data-tab="codes">Kodlar</button>
         <button data-tab="panels">Paneller</button>
+        <button data-tab="account">Hesap</button>
       </nav>
       <span class="spacer"></span>
-      <a href="index.html" class="sub" style="margin:0">Site</a>
+      <span id="who" class="sub" style="margin:0"></span>
       <button class="btn ghost sm" id="logout" style="width:auto;padding:0 14px;height:34px">Çıkış</button>
     </div>
   </header>
@@ -39,6 +41,7 @@
     <section id="tab-devices"></section>
     <section id="tab-codes" hidden></section>
     <section id="tab-panels" hidden></section>
+    <section id="tab-account" hidden></section>
   </main>
 </div>
 

@@ -69,7 +69,9 @@ const now = () => new Date().toISOString();
 
 async function isAdmin(req: Request, env: Env): Promise<boolean> {
   const token = req.headers.get("X-Admin-Token") || "";
-  if (!env.ADMIN_TOKEN || !token) return false;
+  if (!token) return false;
+  if (await sessionValid(env, token)) return true;
+  if (!env.ADMIN_TOKEN) return false;
   // sabit zamanlı karşılaştırma
   const a = new TextEncoder().encode(token);
   const b = new TextEncoder().encode(env.ADMIN_TOKEN);
@@ -91,6 +93,52 @@ async function all<T = Row>(stmt: D1PreparedStatement): Promise<T[]> {
 async function getPanel(env: Env, id: number | null | undefined) {
   if (!id) return null;
   return first<Row>(env.DB.prepare("SELECT * FROM panels WHERE id = ?").bind(id));
+}
+
+/* ---------------- M3U get.php linkinden panel algılama ---------------- */
+
+export function parseXtreamFromM3u(url: string): { server: string; username: string; password: string } | null {
+  try {
+    const u = new URL(String(url || "").trim());
+    if (!/\/get\.php$/i.test(u.pathname)) return null;
+    const username = u.searchParams.get("username") || "";
+    const password = u.searchParams.get("password") || "";
+    if (!username || !password) return null;
+    return { server: u.origin, username, password };
+  } catch {
+    return null;
+  }
+}
+
+/* ---------------- yönetici girişi ---------------- */
+
+const enc = new TextEncoder();
+async function sha256(s: string) { return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s))); }
+function toHex(b: Uint8Array) { return [...b].map(x => x.toString(16).padStart(2, "0")).join(""); }
+
+export async function hashPassword(password: string, salt?: string) {
+  salt = salt || toHex(crypto.getRandomValues(new Uint8Array(16)));
+  let h = await sha256(salt + ":" + password);
+  for (let i = 0; i < 120000; i++) { h = await sha256(toHex(h) + salt); }
+  return `pbkdf2sha256$${salt}$${toHex(h)}`;
+}
+
+export async function checkPassword(password: string, stored: string) {
+  const [, salt] = stored.split("$");
+  return (await hashPassword(password, salt)) === stored;
+}
+
+async function setting(env: Env, key: string) { return (await first<Row>(env.DB.prepare("SELECT value FROM settings WHERE key=?").bind(key)))?.value ?? null; }
+async function setSetting(env: Env, key: string, value: string) {
+  await env.DB.prepare("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key, value).run();
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function sessionValid(env: Env, token: string) {
+  if (token.length < 20) return false;
+  const r = await first<Row>(env.DB.prepare("SELECT * FROM admin_sessions WHERE token=?").bind(token));
+  return !!r && new Date(r.expires_at).getTime() > Date.now();
 }
 
 /* ---------------- kodlar ---------------- */
@@ -297,15 +345,16 @@ export default {
         if (type === "m3u") {
           if (!/^https?:\/\//i.test(String(b.url || ""))) return json(env, { status: "error", message: "Geçerli bir M3U linki girin" }, 400);
         } else {
-          if (!panel) return json(env, { status: "error", message: "Panel seçin" }, 400);
+          if (!panel && !/^https?:\/\//i.test(String(b.server || ""))) return json(env, { status: "error", message: "Panel seçin" }, 400);
           if (!b.username || !b.password) return json(env, { status: "error", message: "Kullanıcı adı ve şifre girin" }, 400);
         }
+        const directServer = !panel && type === "xtream" ? String(b.server).replace(/\/+$/, "") : null;
         const existing = await first<Row>(env.DB.prepare("SELECT * FROM activations WHERE mac = ?").bind(mac));
         await upsertActivation(env, mac, {
           customer_name: name,
           type,
           url: type === "m3u" ? b.url : null,
-          server: type === "xtream" ? panel!.server : null,
+          server: type === "xtream" ? (panel ? panel.server : directServer) : null,
           username: type === "xtream" ? b.username : null,
           password: type === "xtream" ? b.password : null,
           panel_id: panel?.id || null,
@@ -324,11 +373,55 @@ export default {
         return json(env, { status: "ok" });
       }
 
+      /* ---------- yönetici girişi ---------- */
+      if (path === "/api/admin/login" && m === "POST") {
+        const b = (await req.json().catch(() => ({}))) as Row;
+        const email = String(b.email || "").trim().toLowerCase();
+        const password = String(b.password || "");
+        if (!email || !password) return json(env, { status: "error", message: "E-posta ve şifre girin" }, 400);
+        const savedEmail = await setting(env, "admin_email");
+        const hash = await setting(env, "admin_password");
+        if (savedEmail && hash) {
+          if (email !== savedEmail || !(await checkPassword(password, hash)))
+            return json(env, { status: "error", message: "E-posta veya şifre hatalı" }, 401);
+        } else {
+          // İlk giriş: e-posta ile mevcut yönetici şifresi
+          const a = enc.encode(password), c = enc.encode(env.ADMIN_TOKEN || "");
+          let ok = a.length === c.length && c.length > 0;
+          let diff = 0; for (let i = 0; i < a.length && ok; i++) diff |= a[i] ^ c[i];
+          if (!ok || diff !== 0) return json(env, { status: "error", message: "E-posta veya şifre hatalı" }, 401);
+        }
+        const token = toHex(crypto.getRandomValues(new Uint8Array(24)));
+        const exp = new Date(Date.now() + 30 * 86400000).toISOString();
+        await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at < ?").bind(now()).run();
+        await env.DB.prepare("INSERT INTO admin_sessions (token, expires_at) VALUES (?,?)").bind(token, exp).run();
+        return json(env, { status: "ok", token, email: savedEmail || email, firstLogin: !savedEmail });
+      }
+
       /* ---------- yönetici ---------- */
       if (path.startsWith("/api/admin/")) {
         if (!(await isAdmin(req, env))) return json(env, { status: "error", message: "Yetkisiz" }, 401);
 
         if (path === "/api/admin/check") return json(env, { ok: true });
+        if (path === "/api/admin/me") return json(env, { ok: true, email: (await setting(env, "admin_email")) || "", hasLogin: !!(await setting(env, "admin_password")) });
+        if (path === "/api/admin/logout" && m === "POST") {
+          const t = req.headers.get("X-Admin-Token") || "";
+          await env.DB.prepare("DELETE FROM admin_sessions WHERE token=?").bind(t).run();
+          return json(env, { ok: true });
+        }
+        if (path === "/api/admin/account" && m === "POST") {
+          const b = (await req.json().catch(() => ({}))) as Row;
+          const email = String(b.email || "").trim().toLowerCase();
+          const password = String(b.password || "");
+          if (!EMAIL_RE.test(email)) return json(env, { status: "error", message: "Geçerli bir e-posta girin" }, 400);
+          if (password.length < 6) return json(env, { status: "error", message: "Şifre en az 6 karakter olmalı" }, 400);
+          await setSetting(env, "admin_email", email);
+          await setSetting(env, "admin_password", await hashPassword(password));
+          // diğer oturumları kapat, bu oturumu koru
+          const keep = req.headers.get("X-Admin-Token") || "";
+          await env.DB.prepare("DELETE FROM admin_sessions WHERE token <> ?").bind(keep).run();
+          return json(env, { ok: true });
+        }
 
         if (path === "/api/admin/panels") {
           if (m === "GET") {
