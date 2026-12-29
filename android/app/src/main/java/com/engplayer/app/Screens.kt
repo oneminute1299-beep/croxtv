@@ -526,9 +526,9 @@ private fun ActivationStatus(state: Activation, checking: Boolean, error: String
 }
 
 @Composable
-private fun ManualLogin(ctx: Context, onActive: () -> Unit) {
+internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activation) -> Unit = {}) {
     var type by remember { mutableStateOf(SourceType.M3U) }
-    var name by remember { mutableStateOf("Test üyeliği") }
+    var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var server by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -541,12 +541,11 @@ private fun ManualLogin(ctx: Context, onActive: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { val (ok, np) = SiteApi.info(); allowed = ok; needPass = np; if (!ok) error = "Kendi liste ekleme yönetici tarafından kapatıldı." }
     Column(Modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Manuel giriş / test", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ActionButton("M3U", { type = SourceType.M3U })
-            ActionButton("Xtream", { type = SourceType.XTREAM })
+            ActionButton((if (type == SourceType.M3U) "● " else "") + "M3U", { type = SourceType.M3U })
+            ActionButton((if (type == SourceType.XTREAM) "● " else "") + "Xtream", { type = SourceType.XTREAM })
         }
-        BrandedTextField("Üyelik adı", name, { name = it })
+        BrandedTextField("Hesap adı (opsiyonel)", name, { name = it }, placeholder = "ör. Germany")
         if (type == SourceType.M3U) BrandedTextField("M3U liste adresi", url, { url = it })
         else {
             BrandedTextField("Sunucu adresi", server, { server = it })
@@ -569,6 +568,7 @@ private fun ManualLogin(ctx: Context, onActive: () -> Unit) {
                         XtreamClient(Playlist(1, name, type, server, user, pass)).authenticate()
                     } else if (url.isBlank()) throw Exception("M3U adresini girin.")
                     activatePlaylist(ctx, a)
+                    onAdded(a)
                     onActive()
                 } catch (e: Exception) { error = e.message ?: "Giriş başarısız" }
                 busy = false

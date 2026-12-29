@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -113,6 +115,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     var nav by remember { mutableStateOf(NavItem.LIVE) }
     var exit by remember { mutableStateOf(false) }
     var settingsKey by remember { mutableIntStateOf(0) }
+    var addKey by remember { mutableIntStateOf(0) }
     val firstNav = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstNav.requestFocus() } }
     var expires by remember { mutableStateOf(activation.expires) }
@@ -121,7 +124,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
         runCatching { XtreamClient(Playlist(1, "", SourceType.XTREAM, activation.server, activation.username, activation.password)).expiry() }
             .getOrNull()?.takeIf { it.isNotBlank() }?.let { e -> expires = e; Prefs.setActivation(ctx, activation.copy(expires = e)) }
     }
-    BackHandler { if (nav != NavItem.LIVE) nav = NavItem.LIVE else exit = true }
+    BackHandler { if (addKey > 0) addKey = 0 else if (nav != NavItem.LIVE) nav = NavItem.LIVE else exit = true }
 
     var welcome by remember { mutableStateOf("") }
     LaunchedEffect(activation.status) {
@@ -223,7 +226,11 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { playLive(LiveCache.all.ifEmpty { LiveCache.list }) })
                 NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE)
                 NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
-                NavItem.ACCOUNTS -> AccountsScreen(activation, onSwitch)
+                NavItem.ACCOUNTS -> if (addKey > 0) key(addKey) {
+                    AddAccountScreen({ addKey = 0 }) { a ->
+                        if (a != activation) onSwitch(a)
+                    }
+                } else AccountsScreen(activation, onSwitch, { addKey++ })
                 NavItem.HISTORY -> HistoryScreen(playlist)
                 NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding, onAddAccount) }
                 NavItem.EXIT -> Unit
@@ -589,7 +596,76 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
 /* ---------- hesaplarım (çoklu hesap geçişi) ---------- */
 
 @Composable
-fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit) {
+
+@Composable
+fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
+    val ctx = LocalContext.current
+    val mac = remember { DeviceIdentity.mac(ctx) }
+    val site = Prefs.branding(ctx).siteUrl
+    remember(site) { ActivationQrPayload.setSite(site) }
+    val qr = remember(mac, site) { activationQr(mac) }
+    var mode by remember { mutableIntStateOf(0) } // 0 = seçim, 1 = QR, 2 = manuel
+    var state by remember { mutableStateOf(Activation()) }
+    var error by remember { mutableStateOf("") }
+    BackHandler { if (mode != 0) mode = 0 else onBack() }
+    LaunchedEffect(mode) {
+        if (mode != 1) return@LaunchedEffect
+        while (isActive) {
+            runCatching { ActivationApi.check(ctx, mac) }.onSuccess {
+                state = it
+                error = ""
+                if (it.status == "active") { Prefs.saveAccount(ctx, it); onDone(it); return@LaunchedEffect }
+            }.onFailure { error = "Bağlantı kurulamadı: " + it.message }
+            delay(4000)
+        }
+    }
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 26.dp, vertical = 22.dp)) {
+        ActionButton("← Geri", { if (mode != 0) mode = 0 else onBack() })
+        Spacer(Modifier.height(12.dp))
+        Text("HESAP EKLE", fontSize = 26.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(12.dp))
+        when (mode) {
+            0 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.widthIn(max = 700.dp)) {
+                FocusCard({ mode = 2 }, Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Manuel ekle", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Cyan)
+                        Text("Panel türü (Xtream / M3U) seçip kullanıcı adı ve şifre ile hemen girin. Hesap cihaza kaydedilir.",
+                            color = Color.LightGray, fontSize = 14.sp)
+                    }
+                }
+                FocusCard({ mode = 1 }, Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("QR ile ekle (internet sitesinden)", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Cyan)
+                        Text("Telefonla QR'ı okutup müşteri sitesinden giriş yapın; hesap bu TV'ye otomatik atanır.",
+                            color = Color.LightGray, fontSize = 14.sp)
+                    }
+                }
+            }
+            1 -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(220.dp))
+                    Column(Modifier.widthIn(max = 460.dp)) {
+                        Text("Telefonunuzla QR kodu okutun, açılan sayfada panel bilgilerinizi girin. Giriş yapılınca bu ekran kendiliğinden kapanır.",
+                            color = Color.LightGray, fontSize = 16.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Cihaz MAC: " + mac, fontSize = 15.sp, color = Cyan)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Durum: " + if (state.status == "active") "Bağlandı" else "Bekleniyor...", fontSize = 16.sp)
+                        if (error.isNotBlank()) Text(error, color = Color.Gray, fontSize = 13.sp)
+                        Spacer(Modifier.height(10.dp))
+                        ActionButton("Bu hesap TV'de hazır → Ekle", {
+                            if (state.status == "active") { Prefs.saveAccount(ctx, state); onDone(state) } else error = "Önce siteden giriş yapılmalı."
+                        })
+                    }
+                }
+            }
+            2 -> ManualLogin(ctx, {}, { a -> onDone(a) })
+        }
+    }
+}
+
+fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAccount: () -> Unit) {
     val ctx = LocalContext.current
     var accounts by remember { mutableStateOf(Prefs.accounts(ctx)) }
     val first = remember { FocusRequester() }
@@ -597,8 +673,20 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit) {
     var allP by remember { mutableStateOf(Prefs.allPanels(ctx)) }
     fun keyOf(a: Activation) = "${a.type}|${a.server}|${a.username}"
     val cur = keyOf(current)
-    Column(Modifier.fillMaxSize().padding(horizontal = 26.dp)) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 26.dp)) {
         Text("HESAPLARIM", fontSize = 24.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(10.dp))
+        FocusCard(onAddAccount, Modifier.fillMaxWidth(), null, RoundedCornerShape(10.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("+ ", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Column {
+                    Text("Hesap ekle", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("Manuel (panel seçip kullanıcı adı/şifre) veya QR ile internet sitesinden ekle.", color = Color.LightGray, fontSize = 14.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Text("Kayıtlı hesaplar arasında geçiş yapın. Yeni hesap eklemek için Ayarlar → Çıkış → M3U / Xtream sekmesinden giriş yapın.",
             color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
         if (accounts.isEmpty()) Text("Kayıtlı hesap yok.", color = Color.Gray, fontSize = 18.sp)
@@ -613,8 +701,8 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit) {
                 }
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(accounts, key = { _, a -> keyOf(a) + a.password }) { i, a ->
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            accounts.forEachIndexed { i, a ->
                 val isCur = keyOf(a) == cur
                 val panelName = a.panel.ifBlank { a.server.removePrefix("http://").removePrefix("https://").substringBefore(":").ifBlank { "M3U" } }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -933,8 +1021,8 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             ActionButton("Kategorileri düzenle", { showCats = !showCats }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            ActionButton("＋ Yeni Hesap / Panel Ekle (QR)", onAddAccount, Modifier.fillMaxWidth())
-            Text("QR'ı okutup yeni hesabı ekleyin; eklenen hesap Hesaplarım'da listelenir, mevcut hesaplarınız silinmez.",
+            ActionButton("＋ Hesap Ekle (Manuel / QR)", onAddAccount, Modifier.fillMaxWidth())
+            Text("Yeni hesabı manuel (kullanıcı adı/şifre) veya QR ile internet sitesinden ekleyin; eklenen hesap Hesaplarım'da listelenir.",
                 color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
