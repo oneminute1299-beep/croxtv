@@ -199,6 +199,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Sürüm 1.3", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -234,15 +235,19 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
     var selM by remember { mutableStateOf<StreamItem?>(null) }
     var selS by remember { mutableStateOf<StreamItem?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
     LaunchedEffect(retry) {
+        loading = true; error = ""
         runCatching {
             coroutineScope {
                 val m = async { kindItems(p, StreamKind.MOVIE) }
                 val s = async { kindItems(p, StreamKind.SERIES) }
                 movies = m.await().sortedByDescending { it.id }.take(20); series = s.await().sortedByDescending { it.id }.take(20)
             }
-        }
+        }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
+        loading = false
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 26.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -252,11 +257,15 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
                 ActionButton("☰  Kanal Listesi", onOpenChannels)
                 ActionButton("↻  Yenile", { retry++ })
             }
+            if (error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Text("Liste yüklenemedi: $error", color = Accent, modifier = Modifier.weight(1f))
+                ActionButton("Tekrar Dene", { retry++ })
+            }
         }
         item {
             Column {
                 Text("Yeni Eklenen Filmler", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-                if (movies.isEmpty()) Text("Yükleniyor…", color = Color.Gray)
+                if (movies.isEmpty()) Text(if (loading) "Filmler yükleniyor…" else "Film bulunamadı", color = Color.Gray, fontSize = 18.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(movies, key = { "m${it.id}" }) { m -> PosterCard(m, { selM = m }, modifier = Modifier.width(140.dp)) }
                 }
@@ -265,7 +274,7 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
         item {
             Column {
                 Text("Yeni Eklenen Diziler", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-                if (series.isEmpty()) Text("Yükleniyor…", color = Color.Gray)
+                if (series.isEmpty()) Text(if (loading) "Diziler yükleniyor…" else "Dizi bulunamadı", color = Color.Gray, fontSize = 18.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(series, key = { "s${it.id}" }) { x -> PosterCard(x, { selS = x }, modifier = Modifier.width(140.dp)) }
                 }
