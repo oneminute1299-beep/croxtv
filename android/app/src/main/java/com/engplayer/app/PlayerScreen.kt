@@ -212,7 +212,7 @@ fun PlayerScreen(
                 .background(Color(0xB3111317)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (LiveCache.cats.isNotEmpty()) LazyColumn(Modifier.width(230.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
-                    items(LiveCache.cats, key = { it.id }) { c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
+                    itemsIndexed(LiveCache.cats, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
                 }
                 LazyColumn(state = state, modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     itemsIndexed(list, key = { i, it -> "${it.id}-${i}" }) { i, ch ->

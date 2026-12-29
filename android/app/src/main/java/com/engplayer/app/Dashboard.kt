@@ -277,6 +277,59 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
 }
 
 @Composable
+fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit) {
+    var selCat by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
+    var retry by remember { mutableIntStateOf(0) }
+    val ctx = LocalContext.current
+    LaunchedEffect(retry) {
+        if (LiveCache.all.isEmpty()) {
+            loading = true
+            runCatching {
+                coroutineScope {
+                    val c = async { Repo.categories(p, StreamKind.LIVE) }
+                    val a = async { kindItems(p, StreamKind.LIVE) }
+                    LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
+                }
+            }
+            loading = false
+        }
+    }
+    val filtered = remember(selCat, LiveCache.all) { if (selCat.isBlank()) LiveCache.all else LiveCache.all.filter { it.categoryId == selCat } }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
+            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.width(230.dp).fillMaxHeight()) {
+                    Text("Kategoriler", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        item { CatRow("Tüm Kanallar", "", selCat, { selCat = "" }) }
+                        items(LiveCache.cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }) }
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Text("Kanallar (${filtered.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
+                    else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
+                            FocusCard({ onPlay(filtered, i) }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
+                                    AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34)))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CatRow(name: String, id: String, selected: String, onClick: () -> Unit, requester: FocusRequester? = null) {
     FocusCard(onClick, Modifier.fillMaxWidth(), requester, RoundedCornerShape(6.dp)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
