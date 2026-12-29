@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
 }
 
 class PlayerActivity : ComponentActivity() {
+    private val ui = PlayerUi()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -78,34 +81,77 @@ class PlayerActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { finish() }
         })
-        val url = intent.getStringExtra("url") ?: ""
-        val title = intent.getStringExtra("title") ?: "Yayın"
-        val category = intent.getStringExtra("category") ?: ""
-        val logo = intent.getStringExtra("logo") ?: ""
         val live = intent.getBooleanExtra("live", false)
         val streamId = intent.getLongExtra("streamId", 0L)
+        val xtream = intent.getBooleanExtra("xtream", false)
+        val server = intent.getStringExtra("epgServer") ?: ""
+        val user = intent.getStringExtra("epgUser") ?: ""
+        val pass = intent.getStringExtra("epgPass") ?: ""
+        if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index }
         setContent {
             EngTheme {
                 var now by remember { mutableStateOf(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())) }
                 var epg by remember { mutableStateOf("") }
-                LaunchedEffect(live) {
+                var subtitles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+                var extraTitle by remember { mutableStateOf(intent.getStringExtra("title") ?: "Yayın") }
+                var extraUrl by remember { mutableStateOf(intent.getStringExtra("url") ?: "") }
+                var extraLogo by remember { mutableStateOf(intent.getStringExtra("logo") ?: "") }
+                var extraStream by remember { mutableLongStateOf(streamId) }
+                val category = intent.getStringExtra("category") ?: ""
+                LaunchedEffect(Unit) {
                     while (true) { now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()); delay(30000) }
                 }
-                LaunchedEffect(streamId) {
-                    if (live && streamId != 0L) {
-                        val server = intent.getStringExtra("epgServer") ?: ""
-                        val p = Playlist(1, "", SourceType.XTREAM, server,
-                            intent.getStringExtra("epgUser") ?: "", intent.getStringExtra("epgPass") ?: "")
-                        val s = StreamItem(streamId, title, kind = StreamKind.LIVE)
-                        while (true) {
-                            runCatching { Repo.epg(p, s) }.onSuccess { entries -> epg = entries.firstOrNull()?.title.orEmpty() }
-                            delay(60000)
-                        }
+                val p = remember { Playlist(1, "", if (xtream) SourceType.XTREAM else SourceType.M3U, server, user, pass) }
+                // kanal değişince (CH+ / CH-) yayını ve EPG'yi yenile
+                LaunchedEffect(ui.curIndex) {
+                    val ch = ui.channels.getOrNull(ui.curIndex) ?: return@LaunchedEffect
+                    extraTitle = ch.name; extraLogo = ch.icon; extraStream = ch.id
+                    extraUrl = ch.url.ifBlank { UrlBuilder.live(p, ch) }
+                }
+                LaunchedEffect(live, extraStream) {
+                    if (live && xtream && extraStream != 0L) {
+                        val s = StreamItem(extraStream, extraTitle, kind = StreamKind.LIVE)
+                        runCatching { Repo.epg(p, s) }.onSuccess { entries -> epg = entries.firstOrNull()?.title.orEmpty() }
                     }
                 }
-                PlayerScreen(url, title, category, logo, live, epg, now)
+                // film/dizi altyazıları
+                LaunchedEffect(Unit) {
+                    if (!live && xtream && streamId != 0L) runCatching {
+                        XtreamClient(p).subtitles(streamId)
+                    }.onSuccess { subtitles = it }
+                }
+                PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
+                    onPickChannel = { i -> ui.curIndex = i; LiveCache.index = i },
+                    subtitleUrls = subtitles)
             }
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val live = intent.getBooleanExtra("live", false)
+        if (live) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_BUTTON_R1 -> return channel(1)
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_BUTTON_L1 -> return channel(-1)
+            }
+        }
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> if (!ui.showControls) { ui.showControls = true; return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; ui.seek(-10000); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; ui.seek(10000); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { ui.seek(-30000); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { ui.seek(30000); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { val p = ui.player ?: return false; if (p.isPlaying) p.pause() else p.play(); ui.showControls = true; return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun channel(step: Int): Boolean {
+        if (LiveCache.list.isEmpty()) return false
+        ui.curIndex = LiveCache.step(step)
+        ui.showControls = true
+        return true
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }

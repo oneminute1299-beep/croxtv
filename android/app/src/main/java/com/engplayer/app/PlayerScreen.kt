@@ -4,10 +4,22 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -19,16 +31,35 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+
+/** Oynatıcıdaki kumanda tuşları için durum (MainActivity/PlayerActivity tarafından yönetilir). */
+class PlayerUi {
+    var showControls by mutableStateOf(true)
+    var curIndex by mutableStateOf(-1)
+    var channels: List<StreamItem> = emptyList()
+    var player: ExoPlayer? = null
+    fun seek(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
+}
 
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
-fun PlayerScreen(url: String, title: String, category: String, logo: String, live: Boolean, epg: String, clock: String) {
+fun PlayerScreen(
+    ui: PlayerUi, url: String, title: String, category: String, logo: String, live: Boolean,
+    epg: String, clock: String, onPickChannel: (Int) -> Unit, subtitleUrls: List<Pair<String, String>>
+) {
     val ctx = LocalContext.current
     var error by remember { mutableStateOf("") }
     var retryKey by remember { mutableIntStateOf(0) }
@@ -42,10 +73,8 @@ fun PlayerScreen(url: String, title: String, category: String, logo: String, liv
             addListener(object : Player.Listener {
                 override fun onPlayerError(e: PlaybackException) {
                     error = if (live) "Yayın yeniden bağlanıyor..." else "Yayın oynatılamadı: ${e.message}"
-                    if (live || latestRetry.value < 3) {
-                        retryCount++
-                        retryKey++
-                    } else error = "Yayın oynatılamadı. Bağlantınızı veya yayın adresini kontrol edin."
+                    if (live || latestRetry.value < 3) { retryCount++; retryKey++ }
+                    else error = "Yayın oynatılamadı. Bağlantınızı veya yayın adresini kontrol edin."
                 }
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_READY || state == Player.STATE_BUFFERING) error = ""
@@ -53,38 +82,211 @@ fun PlayerScreen(url: String, title: String, category: String, logo: String, liv
             })
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(url, retryKey) {
+    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; player.release() } }
+    // -1 = kapalı, -2 = gömülü, >=0 = harici altyazı
+    var subSel by remember { mutableIntStateOf(-1) }
+    val subFiles = remember(subtitleUrls) { subtitleUrls.mapIndexed { i, (_, u) -> u to downloadSub(ctx, u, i) }.filter { it.second != null } }
+    LaunchedEffect(url, retryKey, subSel) {
         if (url.isBlank()) { error = "Geçersiz yayın adresi"; return@LaunchedEffect }
         if (retryKey > 0) delay(1500)
         if (retryKey == 0) retryCount = 0
-        player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(if (url.contains(".m3u8", true) || url.contains("type=m3u", true)) MimeTypes.APPLICATION_M3U8 else null).build())
+        val resumeAt = player.currentPosition
+        val b = MediaItem.Builder().setUri(url).setMimeType(
+            if (url.contains(".m3u8", true) || url.contains("type=m3u", true)) MimeTypes.APPLICATION_M3U8 else null)
+        if (subSel >= 0) subFiles.getOrNull(subSel)?.second?.let { f ->
+            b.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(f))
+                .setMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("tr").setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()))
+        }
+        player.setMediaItem(b.build())
         player.prepare()
         player.playWhenReady = true
+        if (resumeAt > 0) player.seekTo(resumeAt)
     }
+    LaunchedEffect(tracks, subSel) {
+        val p = player.trackSelectionParameters.buildUpon()
+        if (subSel == -2) {
+            val g = tracks?.groups.orEmpty().firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
+            if (g != null) p.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+                .setOverride(TrackSelectionOverride(g.mediaTrackGroup, 0))
+        } else if (subSel == -1) {
+            p.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+        }
+        player.trackSelectionParameters = p.build()
+    }
+    // ekran modu: 0 uyarla, 1 doldur, 2 geril, 3 kırp
+    var resize by remember { mutableIntStateOf(0) }
     BackHandler { (ctx as? PlayerActivity)?.finish() }
+
+    // kumanda otomatik gizleme
+    LaunchedEffect(ui.showControls) { if (ui.showControls) { delay(7000); ui.showControls = false } }
+
+    var showSubMenu by remember { mutableStateOf(false) }
+    var showTrackMenu by remember { mutableStateOf(false) }
+    var tracks by remember { mutableStateOf<Tracks?>(null) }
+    var playing by remember { mutableStateOf(true) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(Unit) { while (true) { tracks = player.currentTracks; playing = player.isPlaying; delay(800) } }
+    var pos by remember { mutableLongStateOf(0L) }
+    var dur by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { pos = player.currentPosition; dur = player.duration.coerceAtLeast(0); delay(500) } }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { c ->
             PlayerView(c).apply {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                useController = true
-                controllerAutoShow = true
-                controllerShowTimeoutMs = 5000
-                controllerHideOnTouch = true
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                useController = false
             }
-        }, update = { it.player = player }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize())
+        }, update = { it.player = player; it.resizeMode = resize }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize())
+
         if (error.isNotBlank()) Text(error, color = Accent, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center).padding(30.dp))
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB0111317)).padding(horizontal = 28.dp, vertical = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+
+        if (ui.showControls) {
+            // üst başlık
+            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0xB0111317)).padding(horizontal = 28.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(6.dp)))
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (category.isNotBlank()) Text(category, color = Cyan, fontSize = 14.sp)
-                    if (live) Text(if (epg.isBlank()) "Şimdi: Program bilgisi yükleniyor..." else "Şimdi: $epg", color = Color.LightGray, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val meta = listOfNotNull(category.takeIf { it.isNotBlank() },
+                        if (live && ui.curIndex >= 0 && ui.channels.isNotEmpty()) "Kanal ${ui.curIndex + 1}/${ui.channels.size}" else null,
+                        if (live) epg.takeIf { it.isNotBlank() }?.let { "Şimdi: $it" } else null).joinToString("  •  ")
+                    if (meta.isNotBlank()) Text(meta, color = Cyan, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(clock, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp))
+                Text(clock, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
+            // alt kumanda çubuğu
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0C0E12)).padding(horizontal = 28.dp, vertical = 14.dp)) {
+                if (!live && dur > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmt(pos), color = Color.White, fontSize = 14.sp)
+                        Slider(value = pos.toFloat(), onValueChange = { player.seekTo(it.toLong()) },
+                            valueRange = 0f..dur.toFloat(), colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan),
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                        Text(fmt(dur), color = Color.White, fontSize = 14.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (live && ui.channels.isNotEmpty()) {
+                        ActionButton("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
+                    } else {
+                        ActionButton("⏪ -30sn", { ui.seek(-30000) })
+                        ActionButton("⏪ -10sn", { ui.seek(-10000) })
+                    }
+                    ActionButton(if (playing) "⏸ Durdur" else "▶ Oynat", { if (player.isPlaying) player.pause() else player.play() })
+                    if (live && ui.channels.isNotEmpty()) {
+                        ActionButton("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
+                    } else {
+                        ActionButton("⏩ +10sn", { ui.seek(10000) })
+                        ActionButton("⏩ +30sn", { ui.seek(30000) })
+                    }
+                    if (!live) ActionButton("Hız ${speed}x", {
+                        val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                        speed = n[(n.indexOf(speed) + 1).mod(n.size)]
+                        player.setPlaybackSpeed(speed)
+                    })
+                    ActionButton(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
+                    ActionButton("Altyazı", { showSubMenu = true })
+                    ActionButton("Kalite / Ses", { showTrackMenu = true })
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        // sağdaki canlı kanal listesi
+        if (live && ui.channels.isNotEmpty() && ui.showControls) {
+            val state = rememberLazyListState()
+            LaunchedEffect(ui.curIndex) { if (ui.curIndex >= 0) state.scrollToItem(ui.curIndex) }
+            val listReq = remember { FocusRequester() }
+            LazyColumn(state = state, modifier = Modifier.align(Alignment.TopEnd).padding(top = 86.dp, end = 16.dp).width(330.dp).heightIn(max = 560.dp)
+                .background(Color(0xDD111317), RoundedCornerShape(14.dp)).padding(8.dp)) {
+                itemsIndexed(ui.channels) { i, ch ->
+                    FocusCard({ onPickChannel(i) }, Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        requester = if (i == ui.curIndex) listReq else null) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("%03d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(54.dp))
+                            Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(Unit) { runCatching { listReq.requestFocus() } }
+        }
+
+        if (showSubMenu) MenuDialog("Altyazı") { close ->
+            val hasEmbedded = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT).isNotEmpty()
+            if (hasEmbedded) ActionButton((if (subSel == -2) "✔ " else "") + "Gömülü altyazı", { subSel = -2; close() })
+            subFiles.forEachIndexed { i, pair ->
+                val lang = subtitleUrls.firstOrNull { it.second == pair.first }?.first ?: "Dil ${i + 1}"
+                ActionButton((if (subSel == i) "✔ " else "") + lang, { subSel = i; close() })
+            }
+            if (!hasEmbedded && subFiles.isEmpty()) Text("Bu yayında altyazı bulunamadı.", color = Color.LightGray)
+            ActionButton("Altyazı kapalı", { subSel = -1; close() })
+        }
+        if (showTrackMenu) MenuDialog("Kalite / Ses") { close ->
+            val audios = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_AUDIO)
+            if (audios.isNotEmpty()) Text("Ses", color = Cyan, fontWeight = FontWeight.Bold)
+            audios.forEach { (name, group) ->
+                val on = player.trackSelectionParameters.overrides.containsKey(group.mediaTrackGroup)
+                ActionButton((if (on) "✔ " else "") + name, {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
+                })
+            }
+            val videos = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_VIDEO)
+            if (videos.isNotEmpty()) Text("Görüntü", color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+            videos.forEach { (name, group) ->
+                ActionButton(name, {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
+                })
+            }
+            Text("Otomatik (en yüksek)", color = Color.LightGray, fontSize = 14.sp)
+            ActionButton("Otomatik seç", {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO).build(); close()
+            })
+            ActionButton("Ekran modu: " + listOf("Uyarla", "Doldur", "Geril", "Kırp")[resize], { resize = (resize + 1) % 4 })
+        }
+    }
+}
+
+private fun fmt(ms: Long): String {
+    val s = ms / 1000
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+private fun embeddedTracks(tracks: Tracks?, type: Int): List<Pair<String, Tracks.Group>> =
+    tracks?.groups.orEmpty().filter { it.type == type }.flatMap { g ->
+        (0 until g.length).map { i ->
+            val f = g.getTrackSupport(i)
+            val label = g.getTrackFormat(i).let { it.label ?: it.language ?: "Parça ${g.mediaTrackGroup.length}" }
+            "$label (${if (f == androidx.media3.common.C.FORMAT_HANDLED) "HD" else "SD"})" to g
+        }
+    }
+
+@Composable
+private fun MenuDialog(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(true) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (!open) return
+    androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }) {
+        androidx.compose.material3.Surface(color = BgDark, shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(22.dp).widthIn(min = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                content { open = false }
+                ActionButton("Kapat", { open = false }, requester = first)
             }
         }
     }
 }
+
+/** Harici altyazıyı (.srt) indirir; oynatıcı SRT okur. */
+private val subHttp = OkHttpClient()
+private fun downloadSub(ctx: android.content.Context, url: String, i: Int): File? = runCatching {
+    val f = File(ctx.cacheDir, "sub_$i.srt")
+    if (f.exists() && f.length() > 0) return f
+    val body = subHttp.newCall(Request.Builder().url(url).build()).execute().use { it.body?.bytes() ?: return null }
+    f.writeBytes(body); f
+}.getOrNull()

@@ -298,6 +298,8 @@ object Prefs {
     }
 
     fun lastPanel(ctx: Context): String = p(ctx).getString("lastPanel", "") ?: ""
+    fun favIds(ctx: Context): Set<String> = p(ctx).getStringSet("favorite_ids", emptySet())?.toSet() ?: emptySet()
+    fun setFavIds(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("favorite_ids", s).apply()
     fun setLastPanel(ctx: Context, s: String) = p(ctx).edit().putString("lastPanel", s).apply()
 
     fun setBranding(ctx: Context, branding: Branding) {
@@ -313,6 +315,18 @@ object Prefs {
 /** Oturum bilgisini etkin liste */
 object Session {
     @Volatile var playlist: Playlist? = null
+}
+
+/** TV kumandasıyla kanal değiştirmek için son açılan canlı kanal listesi. */
+object LiveCache {
+    @Volatile var list: List<StreamItem> = emptyList()
+    @Volatile var index: Int = -1
+    fun step(d: Int): Int {
+        if (list.isEmpty()) return -1
+        val n = list.size
+        index = ((index + d) % n + n) % n
+        return index
+    }
 }
 
 object UrlBuilder {

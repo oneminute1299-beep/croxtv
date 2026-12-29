@@ -13,7 +13,9 @@ class XtreamClient(private val p: Playlist) {
     companion object {
         val http: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(40, TimeUnit.SECONDS)
+            .readTimeout(150, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .build()
     }
@@ -22,11 +24,28 @@ class XtreamClient(private val p: Playlist) {
     private val auth = "username=${p.username}&password=${p.password}"
 
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(url).header("User-Agent", "CROXTV/1.0").build()
-        http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw Exception("Sunucu hatası: ${r.code}")
-            r.body?.string() ?: ""
+        var last: Exception? = null
+        for (attempt in 0 until 3) {
+            try {
+                val req = Request.Builder().url(url).header("User-Agent", "CROXTV/1.0").build()
+                return@withContext http.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) throw Exception("Sunucu hatası: ${r.code}")
+                    r.body?.string() ?: ""
+                }
+            } catch (e: Exception) {
+                last = e
+                if (e is java.io.IOException) Thread.sleep(1200L * (attempt + 1)) else throw e
+            }
         }
+        throw last ?: Exception("Bağlantı hatası")
+    }
+
+    /** Panelden bitiş tarihi (exp_date, saniye). Boş = sınırsız. */
+    suspend fun expiry(): String {
+        val o = obj(get("$base/player_api.php?$auth"))
+        val info = o.optJSONObject("user_info") ?: return ""
+        val v = info.optString("exp_date", "")
+        return if (v.isBlank() || v == "null" || v == "0") "" else v
     }
 
     private fun obj(text: String): JSONObject {
@@ -133,6 +152,35 @@ class XtreamClient(private val p: Playlist) {
                 )
             }
             out
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun movieInfo(streamId: Long): Map<String, String> = withContext(Dispatchers.IO) {
+        val o = obj(get("$base/player_api.php?$auth&action=get_vod_info&vod_id=$streamId"))
+        val info = o.optJSONObject("info") ?: JSONObject()
+        val md = o.optJSONObject("movie_data") ?: JSONObject()
+        mapOf(
+            "plot" to info.optString("description", info.optString("plot", "")),
+            "director" to info.optString("director", ""),
+            "actors" to info.optString("actors", info.optString("cast", "")),
+            "genre" to info.optString("genre", ""),
+            "releasedate" to info.optString("releasedate", info.optString("release_date", "")),
+            "duration" to info.optString("duration", ""),
+            "country" to info.optString("country", ""),
+            "cover" to info.optString("movie_image", info.optString("cover_big", "")),
+            "ext" to md.optString("container_extension", "")
+        )
+    }
+
+    suspend fun subtitles(vodId: Long): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = obj(get("$base/player_api.php?$auth&action=get_vod_info&vod_id=$vodId"))
+            val arr = o.optJSONObject("info")?.optJSONArray("subtitles") ?: return@runCatching emptyList()
+            (0 until arr.length()).mapNotNull { i ->
+                val s = arr.optJSONObject(i) ?: return@mapNotNull null
+                val u = s.optString("subtitle_url", s.optString("url"))
+                if (u.isBlank()) null else s.optString("language", "Altyazı ${i + 1}") to u
+            }
         }.getOrDefault(emptyList())
     }
 
