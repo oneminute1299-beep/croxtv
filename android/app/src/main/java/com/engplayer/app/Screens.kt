@@ -503,12 +503,13 @@ private fun ActivationStatus(state: Activation, checking: Boolean, error: String
                 }
             }
             else -> {
-                val linked = Prefs.accounts(androidx.compose.ui.platform.LocalContext.current)
+                val actx = androidx.compose.ui.platform.LocalContext.current
+                val linked = remember(state.server, state.username) { Prefs.accounts(actx) }
                     .firstOrNull { it.status == "active" && it.server == state.server && it.username == state.username }
                 if (linked != null) {
                     Text("Bu cihaz \"${linked.name.ifBlank { linked.username }}\" hesabına bağlı.", fontSize = 20.sp)
                     ActionButton("Bu hesapla devam et", {
-                        activatePlaylist(androidx.compose.ui.platform.LocalContext.current, linked); onActive()
+                        activatePlaylist(actx, linked); onActive()
                     }, modifier = Modifier.padding(top = 12.dp))
                     Spacer(Modifier.height(8.dp))
                     Text("Ya da aşağıdan / yukarıdaki QR ile yeni bir hesap ekleyin.", color = Color.LightGray, fontSize = 14.sp)
