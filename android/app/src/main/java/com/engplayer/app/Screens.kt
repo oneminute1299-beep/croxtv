@@ -160,14 +160,14 @@ fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Uni
                         Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(250.dp))
                         Column(Modifier.widthIn(max = 500.dp)) {
                             ActivationInfo(mac)
-                            ActivationStatus(state, checking, error, generation, { generation++; scope.launch { onRefreshBranding() } }, { exit = true }, onLogout)
+                            ActivationStatus(state, checking, error, generation, { generation++; scope.launch { onRefreshBranding() } }, { exit = true }, onLogout, onActive)
                         }
                     } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         ActivationInfo(mac)
                         Spacer(Modifier.height(16.dp))
                         Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(190.dp))
                         Spacer(Modifier.height(16.dp))
-                        ActivationStatus(state, checking, error, generation, { generation++; scope.launch { onRefreshBranding() } }, { exit = true }, onLogout)
+                        ActivationStatus(state, checking, error, generation, { generation++; scope.launch { onRefreshBranding() } }, { exit = true }, onLogout, onActive)
                     }
                     CodeActivation(branding, mac, onActive, { generation++ })
                     Spacer(Modifier.height(16.dp))
@@ -491,7 +491,7 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun ActivationStatus(state: Activation, checking: Boolean, error: String, generation: Int, onRetry: () -> Unit, onExit: () -> Unit, onLogout: () -> Unit) {
+private fun ActivationStatus(state: Activation, checking: Boolean, error: String, generation: Int, onRetry: () -> Unit, onExit: () -> Unit, onLogout: () -> Unit, onActive: () -> Unit) {
     Column(Modifier.padding(top = 18.dp)) {
         when (state.status) {
             "suspended", "expired" -> {
