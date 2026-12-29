@@ -384,7 +384,7 @@ fun PlayerScreen(
             MenuDialog("Kanal: ${ch.name}") { close ->
                 ActionButton("▶  İzle", { close(); ui.overlay = false; ui.showControls = false })
                 ActionButton((if ("LIVE-${ch.id}" in Prefs.favIds(ctx)) "★  Favoriden çıkar" else "☆  Favoriye ekle"), {
-                    Prefs.toggleFavItem(ctx, ch); favVer++
+                    Prefs.toggleFavItem(ctx, ch)
                     android.widget.Toast.makeText(ctx, if (Prefs.isFav(ctx, ch)) "★ Favorilere eklendi" else "Favoriden çıkarıldı", android.widget.Toast.LENGTH_SHORT).show()
                     ui.channelMenuFor = null
                 })
