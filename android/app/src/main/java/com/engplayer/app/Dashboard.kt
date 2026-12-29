@@ -774,7 +774,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         }
                         if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
                         if (error.isNotBlank()) { Text(error, color = Accent); ActionButton("Tekrar Dene", { retry++ }) }
-                        if (!loading && error.isBlank() && curEps.isEmpty()) Text("Bu sezonda bölüm bulunamadı. Panelde bu dizi için bölüm yok ya da bölümler başka bir sezonda. Sağ tuşla "Tekrar Dene" kullanabilirsiniz.",
+                        if (!loading && error.isBlank() && curEps.isEmpty()) Text("Bu sezonda bölüm bulunamadı. Panelde bu dizi için bölüm yok ya da bölümler başka bir sezonda. Yukarıdaki "Tekrar Dene" ile yeniden deneyin.",
                             color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
                         LazyVerticalGrid(columns = GridCells.Adaptive(200.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
