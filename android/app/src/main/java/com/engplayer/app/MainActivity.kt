@@ -160,6 +160,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
                     onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i },
+                    onPickItem = { ch -> pickItem(ch) },
                     subtitleUrls = subtitles)
             }
         }
@@ -177,14 +178,21 @@ class PlayerActivity : ComponentActivity() {
             // OK: katmanı aç (kapalıysa). Açıksa odak kanallara gider.
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 if (!ui.overlay && live) { ui.overlay = true; ui.showControls = true; return true }
-                if (!ui.showControls) { ui.showControls = true; return true }
+                if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false; return true }
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO ->
                 if (!ui.showControls) { ui.showControls = true; return true }
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
             // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(-5000); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(5000); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
+                if (live) { ui.showControls = true; ui.infoOnly = false } else seekStep(-5000)
+                return true
+            }
+            // canlıda: ekran boşken ► ile sağda favoriler + son 10 kanal paneli
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
+                if (live) ui.quickPanel = true else seekStep(5000)
+                return true
+            }
             // kumandanın renkli/Y/MENU tuşu: oynayan kanalı favoriye ekler/çıkarır
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU ->
                 if (live && event?.repeatCount == 0) {
@@ -200,6 +208,19 @@ class PlayerActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    /** Hızlı panelden (favoriler / son kanallar) seçilen kanalı aç. */
+    private fun pickItem(ch: StreamItem) {
+        var idx = LiveCache.list.indexOfFirst { it.id == ch.id }
+        if (idx < 0) { LiveCache.list = LiveCache.list + ch; idx = LiveCache.list.size - 1 }
+        ui.overlay = false; ui.infoOnly = true; ui.showControls = true
+        ui.channels = LiveCache.list; LiveCache.index = idx; ui.curIndex = idx
+    }
+
+    /** Kontroller kapalıyken yan tuş: 5 sn sar, yalnız kısa gösterge çıkar. */
+    private fun seekStep(ms: Long) {
+        ui.seek(ms); ui.seekToast = ms; ui.seekToastId++
+    }
+
     private fun channel(step: Int): Boolean {
         if (LiveCache.list.isEmpty()) return false
         // CH+ / CH- yalnızca kanalı atlar; kanal listesi (katman) açılmaz.
@@ -207,6 +228,8 @@ class PlayerActivity : ComponentActivity() {
         ui.channels = LiveCache.list
         LiveCache.index = ui.curIndex
         ui.overlay = false
+        // kanal değişince yalnız bilgi çubuğu (kanal adı) 3,5 sn görünür, alt butonlar çıkmaz
+        ui.infoOnly = true
         ui.showControls = true
         return true
     }

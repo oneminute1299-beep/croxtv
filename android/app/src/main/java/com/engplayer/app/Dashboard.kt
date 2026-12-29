@@ -202,7 +202,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.8", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.9", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -502,39 +502,50 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     val fav = key in favs
     val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.94f).heightIn(max = 720.dp)) {
-            Row(Modifier.padding(20.dp)) {
-                AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: movie.icon, contentDescription = movie.name,
-                    contentScale = ContentScale.Crop, modifier = Modifier.width(240.dp).height(360.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF252B34)))
-                Spacer(Modifier.width(22.dp))
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Text(movie.name, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    val sub = listOf(info["releasedate"], info["genre"], info["country"], info["duration"]).filter { !it.isNullOrBlank() }
-                    if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
-                    if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["plot"].orEmpty().isNullOrBlank()) Text(info["plot"].orEmpty(), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 14.dp))
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val mm = "%d:%02d".format(resume / 60000, resume / 1000 % 60)
-                        if (resume > 0) {
-                            ActionButton("▶ Devam et ($mm)", { onDismiss(); playItem(ctx, p, movie, startMs = resume) }, requester = first)
-                            ActionButton("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) })
-                        } else {
-                            ActionButton("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
-                        }
-                        ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
-                        ActionButton("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionButton(if (fav) "★ Favoriden çıkar" else "☆ Favoriye ekle", {
-                            Prefs.toggleFavItem(ctx, movie)
-                            favs = Prefs.favIds(ctx)
-                        })
-                        ActionButton("Kapat", onDismiss)
+        Surface(color = BgDark, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(.96f).fillMaxHeight(.92f)) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                // ÜST: poster + başlık/bilgiler
+                Row(Modifier.heightIn(max = 300.dp)) {
+                    AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: movie.icon, contentDescription = movie.name,
+                        contentScale = ContentScale.Crop, modifier = Modifier.width(170.dp).aspectRatio(.68f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF252B34)))
+                    Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(movie.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val sub = listOf(info["releasedate"], info["genre"], info["country"], info["duration"]).filter { !it.isNullOrBlank() }
+                        if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp))
+                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 14.sp, color = Color.LightGray,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 13.sp, color = Color.LightGray,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
+                // BUTONLAR: her zaman görünür (kaydırma yok)
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val mm = "%d:%02d".format(resume / 60000, resume / 1000 % 60)
+                    if (resume > 0) {
+                        ActionButton("▶ Devam et ($mm)", { onDismiss(); playItem(ctx, p, movie, startMs = resume) }, requester = first)
+                        ActionButton("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) })
+                    } else {
+                        ActionButton("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
+                    }
+                    ActionButton(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
+                        Prefs.toggleFavItem(ctx, movie); favs = Prefs.favIds(ctx)
+                    })
+                    ActionButton("Kapat", onDismiss)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
+                    ActionButton("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
+                }
+                // ALT: konu (yalnız bu kısım kayar)
+                Spacer(Modifier.height(12.dp))
+                Text("Konu", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(info["plot"].orEmpty().ifBlank { "Açıklama yok." }, fontSize = 15.sp, lineHeight = 22.sp,
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp))
             }
         }
     }
