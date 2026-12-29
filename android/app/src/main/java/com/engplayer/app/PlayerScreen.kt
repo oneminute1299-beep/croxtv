@@ -181,8 +181,7 @@ fun PlayerScreen(
         }, update = {
                 it.player = player; it.resizeMode = resize
                 it.subtitleView?.let { sv ->
-                    sv.setStyle(androidx.media3.ui.CaptionStyleCompat(Color.WHITE, 0x99000000.toInt(), 0,
-                        androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK))
+                    sv.setStyle(androidx.media3.ui.CaptionStyleCompat(android.graphics.Color.WHITE, 0x99000000.toInt(), 0, androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null)
                     sv.setFractionalTextSize(listOf(0.05f, 0.065f, 0.085f)[subSize])
                 }
             }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize())
