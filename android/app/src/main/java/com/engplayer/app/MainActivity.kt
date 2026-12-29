@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Arka plan oynatma açıkken uygulamaya geri girildi: kaldığı kanalı aç.
+        if (active.isNotEmpty()) return
         if (Prefs.resumeLast(this) && Session.playlist != null) {
             Prefs.setResumeLast(this, false)
             val list = LiveCache.list.ifEmpty { LiveCache.all }
@@ -93,9 +94,22 @@ class MainActivity : ComponentActivity() {
 class PlayerActivity : ComponentActivity() {
     private val ui = PlayerUi()
     private lateinit var resumeItem: StreamItem
+    companion object { val active = java.util.Collections.synchronizedSet(mutableSetOf<PlayerActivity>()) }
+
+    /** Yeni bir yayın açılırken eski oynatıcı tamamen kapatılır (arka planda çift ses/oynatma olmasın). */
+    fun stopHard() {
+        runCatching { ui.player?.pause() }
+        runCatching { ui.player?.stop() }
+        Prefs.setResumeLast(this, false)
+        ui.showControls = false; ui.overlay = false; ui.quickPanel = false
+        finish()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val others = active.toList()
+        active.add(this)
+        others.forEach { runCatching { it.stopHard() } }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
@@ -111,7 +125,8 @@ class PlayerActivity : ComponentActivity() {
         val server = intent.getStringExtra("epgServer") ?: ""
         val user = intent.getStringExtra("epgUser") ?: ""
         val pass = intent.getStringExtra("epgPass") ?: ""
-        if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index }
+        // canlıda girişte yalnız bilgi çubuğu; alt butonlar ◄ ile açılır
+        if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index; ui.infoOnly = true }
         runCatching {
             val kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: if (live) StreamKind.LIVE else StreamKind.MOVIE
             val item = StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", intent.getStringExtra("icon") ?: "",
@@ -199,8 +214,11 @@ class PlayerActivity : ComponentActivity() {
                 if (!ui.overlay && live) { ui.overlay = true; ui.showControls = true; return true }
                 if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false; return true }
             }
+            // canlıda ▲▼/bilgi: doğrudan kanal listesi; film/dizide kontrolleri aç
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO ->
-                if (!ui.showControls) { ui.showControls = true; return true }
+                if (live) {
+                    if (!ui.overlay) { ui.overlay = true; ui.showControls = true; ui.infoOnly = false; ui.quickPanel = false; return true }
+                } else if (!ui.showControls) { ui.showControls = true; return true }
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
             // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)
             KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
@@ -256,6 +274,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
+    override fun onDestroy() { active.remove(this); super.onDestroy() }
 
     override fun onPause() {
         super.onPause()

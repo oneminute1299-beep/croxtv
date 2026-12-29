@@ -250,6 +250,14 @@ fun PlayerScreen(
                         ActionButton("⏪ -1dk", { ui.seek(-60000) })
                         ActionButton("⏪ -30sn", { ui.seek(-30000) })
                     }
+                    if (live) {
+                        val curCh = ui.channels.getOrNull(ui.curIndex)
+                        var favOn by remember { mutableStateOf(false) }
+                        LaunchedEffect(ui.curIndex, curCh?.id) { favOn = curCh != null && Prefs.isFav(ctx, curCh) }
+                        ActionButton(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", {
+                            curCh?.let { Prefs.toggleFavItem(ctx, it); favOn = Prefs.isFav(ctx, it) }
+                        }, requester = playReq)
+                    } else
                     ActionButton(if (playing) "⏸ Durdur" else "▶ Oynat", { if (player.isPlaying) player.pause() else player.play() }, requester = if (live || dur <= 0) playReq else null)
                     if (live && ui.channels.isNotEmpty()) {
                         ActionButton("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
