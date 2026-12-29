@@ -141,22 +141,27 @@ fun PlayerScreen(
         if (error.isNotBlank()) Text(error, color = Accent, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center).padding(30.dp))
 
         if (ui.showControls) {
-            // üst başlık
-            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color(0xB0111317)).padding(horizontal = 28.dp, vertical = 14.dp),
+            // bilgi çubuğu (MyDream: sol altta kanal bilgisi, sağ altta saat/tarih/çözünürlük)
+            val vs = player.videoSize
+            val res = if (vs.width > 0) "${vs.width}X${vs.height}" else "…"
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(6.dp)))
-                Spacer(Modifier.width(14.dp))
+                if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(5.dp)))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val meta = listOfNotNull(category.takeIf { it.isNotBlank() },
-                        if (live && ui.curIndex >= 0 && ui.channels.isNotEmpty()) "Kanal ${ui.curIndex + 1}/${ui.channels.size}" else null,
-                        if (live) epg.takeIf { it.isNotBlank() }?.let { "Şimdi: $it" } else null).joinToString("  •  ")
-                    if (meta.isNotBlank()) Text(meta, color = Cyan, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val num = if (live && ui.curIndex >= 0) "%04d | ".format(ui.curIndex + 1) else ""
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val catName = LiveCache.cats.firstOrNull { it.id == ui.channels.getOrNull(ui.curIndex)?.categoryId }?.name ?: category
+                    Text((if (live) (if (epg.isBlank()) "EPG Bilgisi Yok" else epg) else catName) + (if (catName.isNotBlank()) "   ·   Kategori: $catName" else ""),
+                        color = Color.LightGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(clock, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(clock + "  " + java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date()), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(res, color = Cyan, fontSize = 13.sp)
+                }
             }
             // alt kumanda çubuğu
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0C0E12)).padding(horizontal = 28.dp, vertical = 14.dp)) {
+            Column(Modifier.align(Alignment.BottomCenter).offset(y = (-64).dp).fillMaxWidth().padding(horizontal = 22.dp)) {
                 if (!live && dur > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(fmt(pos), color = Color.White, fontSize = 14.sp)
@@ -203,13 +208,13 @@ fun PlayerScreen(
             LaunchedEffect(list, curName) { list.indexOfFirst { it.name == curName }.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
             val chReq = remember { FocusRequester() }
             LaunchedEffect(pcat) { runCatching { chReq.requestFocus() } }
-            Row(Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 14.dp).heightIn(max = 600.dp)
-                .background(Color(0xE6111317), RoundedCornerShape(12.dp)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (LiveCache.cats.isNotEmpty()) LazyColumn(Modifier.width(190.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.align(Alignment.TopStart).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
+                .background(Color(0xB3111317)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (LiveCache.cats.isNotEmpty()) LazyColumn(Modifier.width(230.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
                     items(LiveCache.cats, key = { it.id }) { c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
                 }
-                LazyColumn(state = state, modifier = Modifier.width(290.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                LazyColumn(state = state, modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     itemsIndexed(list, key = { i, it -> "${it.id}-${i}" }) { i, ch ->
                         FocusCard({ LiveCache.list = list; LiveCache.index = i; onPickChannel(i) }, Modifier.fillMaxWidth(),
                             if (i == 0) chReq else null, RoundedCornerShape(6.dp)) {

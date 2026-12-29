@@ -40,6 +40,11 @@ class XtreamClient(private val p: Playlist) {
         throw last ?: Exception("Bağlantı hatası")
     }
 
+    /** Sunucunun karşılama mesajı (ör. "Welcome to Azure TV"). */
+    suspend fun welcome(): String = runCatching {
+        obj(get("$base/player_api.php?$auth")).optJSONObject("user_info")?.optString("message").orEmpty()
+    }.getOrDefault("")
+
     /** Panelden bitiş tarihi (exp_date, saniye). Boş = sınırsız. */
     suspend fun expiry(): String {
         val o = obj(get("$base/player_api.php?$auth"))

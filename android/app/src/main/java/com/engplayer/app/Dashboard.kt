@@ -121,128 +121,159 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     }
     BackHandler { if (nav != NavItem.LIVE) nav = NavItem.LIVE else exit = true }
 
-    Column(Modifier.fillMaxSize().background(BgDark)) {
-        // üst menü
-        Row(Modifier.fillMaxWidth().background(Color(0xFF14181E)).padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                items(NavItem.entries.toList()) { item ->
-                    key(item) {
-                        FocusCard({
-                            when (item) {
-                                NavItem.EXIT -> exit = true
-                                NavItem.SETTINGS -> { settingsKey++; nav = item }
-                                else -> nav = item
-                            }
-                        }, Modifier.widthIn(min = 130.dp), if (item == NavItem.LIVE) firstNav else null, RoundedCornerShape(6.dp)) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(when (item) {
-                                    NavItem.LIVE -> Icons.Filled.LiveTv; NavItem.MOVIES -> Icons.Filled.Movie
-                                    NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History
-                                    NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
-                                }, null, tint = if (nav == item) Cyan else Color.LightGray)
-                                Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-            Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 26.sp, color = Accent, modifier = Modifier.padding(start = 14.dp))
-        }
-        // içerik
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                activation.status == "suspended" || activation.status == "expired" -> Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center) {
-                    Logo(branding, 90.dp)
-                    Spacer(Modifier.height(20.dp))
-                    Text(branding.appName, fontSize = 36.sp, fontWeight = FontWeight.Black)
-                    Text(if (activation.status == "expired") "Aboneliğinizin süresi doldu." else "Hesabınız askıya alındı.", color = Accent, fontSize = 28.sp)
-                    if (activation.message.isNotBlank()) Text(activation.message, fontSize = 20.sp)
-                    ActionButton("Çıkış Yap", onLogout, modifier = Modifier.padding(top = 16.dp))
-                }
-                playlist == null -> Column(Modifier.fillMaxSize().padding(40.dp)) {
-                    Text("Üyelik bilgileri bulunamadı.", fontSize = 28.sp)
-                    ActionButton("Çıkış Yap", onLogout)
-                }
-                else -> when (nav) {
-                    NavItem.LIVE -> LiveScreen(playlist)
-                    NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE)
-                    NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
-                    NavItem.HISTORY -> HistoryScreen(playlist)
-                    NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding) }
-                    NavItem.EXIT -> Unit
-                }
-            }
-        }
-        // alt bilgi
-        Row(Modifier.fillMaxWidth().background(Color(0xFF0C0E12)).padding(horizontal = 22.dp, vertical = 6.dp)) {
-            Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.weight(1f))
-            Text("Bitiş tarihi: " + formatExpiry(expires), fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.weight(1f))
-            Text("Kumanda: OK = seç · ↑↓ kanal · ◄ ► kategori/menü · CH+ / CH- kanal değiştir", fontSize = 13.sp, color = Color.Gray)
-        }
+    var welcome by remember { mutableStateOf("") }
+    LaunchedEffect(activation.status) {
+        if (activation.status == "active" && activation.type == "xtream")
+            runCatching { XtreamClient(Playlist(1, "", SourceType.XTREAM, activation.server, activation.username, activation.password)).welcome() }
+                .getOrNull()?.let { welcome = it }
     }
-    if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
-}
-
-/* ---------- canlı TV ---------- */
-
-@Composable
-fun LiveScreen(p: Playlist) {
-    val ctx = LocalContext.current
-    var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
-    var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
-    var selCat by remember { mutableStateOf("") }
-    var sel by remember { mutableStateOf<StreamItem?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    var retry by remember { mutableIntStateOf(0) }
-    val catFirst = remember { FocusRequester() }
-    val listFirst = remember { FocusRequester() }
-
-    LaunchedEffect(retry) {
-        loading = true; error = ""
+    var showChannels by remember { mutableStateOf(false) }
+    LaunchedEffect(playlist?.id, activation.status) {
+        val p = playlist ?: return@LaunchedEffect
+        if (activation.status != "active" || LiveCache.all.isNotEmpty()) return@LaunchedEffect
         runCatching {
             coroutineScope {
                 val c = async { Repo.categories(p, StreamKind.LIVE) }
                 val a = async { kindItems(p, StreamKind.LIVE) }
-                cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); items = a.await()
+                LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
             }
-            LiveCache.all = items; LiveCache.cats = cats
-        }.onFailure { error = it.message ?: "Kanallar yüklenemedi" }
-        loading = false
-        runCatching { listFirst.requestFocus() }
+        }
     }
-    val filtered = remember(items, selCat) { if (selCat.isBlank()) items else items.filter { it.categoryId == selCat } }
-    LaunchedEffect(filtered) { if (selCat.isBlank()) LiveCache.list = filtered }
-    if (sel == null) sel = filtered.firstOrNull()
+    fun playLive(list: List<StreamItem>) {
+        if (list.isEmpty() || playlist == null) return
+        val last = Prefs.history(ctx).firstOrNull { it.kind == StreamKind.LIVE }?.let { h -> list.indexOfFirst { it.name == h.name } } ?: -1
+        val idx = if (last >= 0) last else 0
+        LiveCache.list = list; LiveCache.index = idx
+        playItem(ctx, playlist, list[idx], list)
+    }
 
-    Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        // kategoriler
-        Column(Modifier.width(230.dp).fillMaxHeight()) {
-            Text("Kategoriler", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-            LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                item {
-                    CatRow("Tüm Kanallar", "", selCat, { selCat = "" }, catFirst)
-                }
-                items(cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }) }
-            }
+    if (activation.status == "suspended" || activation.status == "expired") {
+        Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center) {
+            Logo(branding, 90.dp); Spacer(Modifier.height(20.dp))
+            Text(branding.appName, fontSize = 36.sp, fontWeight = FontWeight.Black)
+            Text(if (activation.status == "expired") "Aboneliğinizin süresi doldu." else "Hesabınız askıya alındı.", color = Accent, fontSize = 28.sp)
+            if (activation.message.isNotBlank()) Text(activation.message, fontSize = 20.sp)
+            ActionButton("Çıkış Yap", onLogout, modifier = Modifier.padding(top = 16.dp))
         }
-        // kanallar
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Text("Kanallar (${filtered.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-            if (loading) { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("Kanallar yükleniyor…") } }
-            if (error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(error, color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ })
-            }
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                itemsIndexed(filtered, key = { _, it -> "${it.id}-${it.url}" }) { i, ch ->
-                    ChannelRow(p, ch, i + 1, filtered, sel == ch, { sel = ch },
-                        if (ch == filtered.firstOrNull()) listFirst else null) { playItem(ctx, p, ch, filtered) }
-                }
-            }
-        }
-        // ön izleme
-        PreviewPane(p, sel, filtered.indexOf(sel) + 1, filtered.size, Modifier.width(360.dp).fillMaxHeight()) { ch -> playItem(ctx, p, ch, filtered) }
+        if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
+        return
     }
+    if (playlist == null) {
+        Column(Modifier.fillMaxSize().padding(40.dp)) { Text("Üyelik bilgileri bulunamadı.", fontSize = 28.sp); ActionButton("Çıkış Yap", onLogout) }
+        return
+    }
+
+    Row(Modifier.fillMaxSize().background(BgDark)) {
+        // SOL MENÜ
+        Column(Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF14181E)).padding(horizontal = 14.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp, bottom = 26.dp)) {
+                Logo(branding, 46.dp); Spacer(Modifier.width(10.dp))
+                Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 21.sp, color = Color.White)
+            }
+            NavItem.entries.forEachIndexed { i, item ->
+                key(item) {
+                    FocusCard({
+                        when (item) {
+                            NavItem.EXIT -> exit = true
+                            NavItem.SETTINGS -> { settingsKey++; nav = item }
+                            NavItem.LIVE -> {
+                                nav = item
+                                val list = LiveCache.list.ifEmpty { LiveCache.all }
+                                if (list.isNotEmpty()) playLive(list) else showChannels = true
+                            }
+                            else -> nav = item
+                        }
+                    }, Modifier.fillMaxWidth().padding(vertical = 4.dp), if (i == 0) firstNav else null, RoundedCornerShape(8.dp)) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(when (item) {
+                                NavItem.LIVE -> Icons.Filled.LiveTv; NavItem.MOVIES -> Icons.Filled.Movie
+                                NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History
+                                NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
+                            }, null, tint = if (nav == item) Cyan else Color.LightGray)
+                            Spacer(Modifier.width(12.dp))
+                            Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
+            Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        // SAĞ İÇERİK
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (welcome.isNotBlank()) welcome else "Hoş geldiniz", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f))
+                Text(clockText(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
+                Text(dateText(), color = Color.LightGray, fontSize = 16.sp)
+            }
+            when (nav) {
+                NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { playLive(LiveCache.all.ifEmpty { LiveCache.list }) })
+                NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE)
+                NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
+                NavItem.HISTORY -> HistoryScreen(playlist)
+                NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding) }
+                NavItem.EXIT -> Unit
+            }
+        }
+    }
+    if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }) { showChannels = false }
+    if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
+}
+
+private fun clockText() = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+private fun dateText() = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+
+/** Ana ekran: Yeni Eklenen Filmler / Diziler + Canlı TV listesi */
+@Composable
+private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> Unit) {
+    val ctx = LocalContext.current
+    var movies by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+    var series by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+    var selM by remember { mutableStateOf<StreamItem?>(null) }
+    var selS by remember { mutableStateOf<StreamItem?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(retry) {
+        runCatching {
+            coroutineScope {
+                val m = async { kindItems(p, StreamKind.MOVIE) }
+                val s = async { kindItems(p, StreamKind.SERIES) }
+                movies = m.await().sortedByDescending { it.id }.take(20); series = s.await().sortedByDescending { it.id }.take(20)
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 26.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionButton("▶  Canlı TV", onPlayLive, requester = first)
+                ActionButton("☰  Kanal Listesi", onOpenChannels)
+                ActionButton("↻  Yenile", { retry++ })
+            }
+        }
+        item {
+            Column {
+                Text("Yeni Eklenen Filmler", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+                if (movies.isEmpty()) Text("Yükleniyor…", color = Color.Gray)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(movies, key = { "m${it.id}" }) { m -> PosterCard(m, { selM = m }, modifier = Modifier.width(140.dp)) }
+                }
+            }
+        }
+        item {
+            Column {
+                Text("Yeni Eklenen Diziler", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+                if (series.isEmpty()) Text("Yükleniyor…", color = Color.Gray)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(series, key = { "s${it.id}" }) { x -> PosterCard(x, { selS = x }, modifier = Modifier.width(140.dp)) }
+                }
+            }
+        }
+    }
+    selM?.let { MovieDetail(ctx, p, it) { selM = null } }
+    selS?.let { SeriesDetail(ctx, p, it) { selS = null } }
 }
 
 @Composable
