@@ -76,6 +76,8 @@ class PlayerUi {
     var curSeq by mutableIntStateOf(0)
     /** Kanal listesinde yazılan numara göstergesi. */
     var numIndicator by mutableStateOf("")
+    /** Alt butona her dokunuşta artar. */
+    var actTick by mutableIntStateOf(0)
     var channels: List<StreamItem> = emptyList()
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
