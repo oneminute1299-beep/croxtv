@@ -344,9 +344,9 @@ fun PlayerScreen(
         }
 
         // numara yazılırken gösterge
-        if (numIndicator.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = 50.dp).clip(RoundedCornerShape(12.dp))
+        if (ui.numIndicator.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = 50.dp).clip(RoundedCornerShape(12.dp))
             .background(Color(0xE6000000)).padding(horizontal = 26.dp, vertical = 12.dp)) {
-            Text("Kanal: $numIndicator", color = Cyan, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Text("Kanal: ${ui.numIndicator}", color = Cyan, fontSize = 30.sp, fontWeight = FontWeight.Black)
         }
 
         // Kategoriler + kanallar katmanı (OK ile açılır)
