@@ -29,7 +29,11 @@ class XtreamClient(private val p: Playlist) {
             try {
                 val req = Request.Builder().url(url).header("User-Agent", "CROXTV/1.0").build()
                 return@withContext http.newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) throw Exception("Sunucu hatası: ${r.code}")
+                    if (!r.isSuccessful) throw Exception(when (r.code) {
+                        403 -> "Panel erişimi reddedildi (403). Panel yurt dışı erişimini kapatmış olabilir: VPN açıksa kapatın, Wi-Fi'yi kapatıp mobil veriyle deneyin."
+                        401 -> "Kullanıcı adı veya şifre hatalı (401)."
+                        else -> "Sunucu hatası: ${r.code}"
+                    })
                     r.body?.string() ?: ""
                 }
             } catch (e: Exception) {
@@ -209,7 +213,7 @@ object M3U {
     suspend fun load(url: String): List<StreamItem> = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url.trim()).header("User-Agent", "CROXTV/1.0").build()
         val text = XtreamClient.http.newCall(req).execute().use {
-            if (!it.isSuccessful) throw Exception("Liste indirilemedi: ${it.code}")
+            if (!it.isSuccessful) throw Exception(if (it.code == 403) "Panel erişimi reddedildi (403): VPN açıksa kapatın." else "Liste indirilemedi: ${it.code}")
             it.body?.string() ?: ""
         }
         parse(text)

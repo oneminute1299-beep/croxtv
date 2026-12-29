@@ -365,6 +365,8 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                                     panels.firstOrNull { UrlBuilder.clean(it.server) == UrlBuilder.clean(server) }?.name.orEmpty()
                                 } else ""
                             )
+                            // girişten önce hesabı doğrula: hatalı bilgi ya da panel 403 verirse mesaj göster
+                            if (isXt) XtreamClient(Playlist(1, "", SourceType.XTREAM, activation.server, activation.username, activation.password)).authenticate()
                             activatePlaylist(ctx, activation)
                             onActive()
                         }

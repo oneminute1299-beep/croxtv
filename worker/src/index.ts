@@ -412,6 +412,19 @@ export default {
         if (!(await isAdmin(req, env))) return json(env, { status: "error", message: "Yetkisiz" }, 401);
 
         if (path === "/api/admin/check") return json(env, { ok: true });
+        // Panel erişim testi: sunucu bu Cloudflare bölgesinden (TR) yanıt veriyor mu?
+        if (path === "/api/admin/ping") {
+          const target = url.searchParams.get("url") || "";
+          if (!/^https?:\/\//.test(target)) return json(env, { error: "geçersiz url" }, 400);
+          const t0 = Date.now();
+          try {
+            const r = await fetch(target, { headers: { "User-Agent": "CROXTV/1.0" }, redirect: "follow" });
+            const body = (await r.text()).slice(0, 200);
+            return json(env, { status: r.status, ms: Date.now() - t0, colo: (req as any).cf?.colo, country: (req as any).cf?.country, body });
+          } catch (e: any) {
+            return json(env, { error: String(e?.message || e), colo: (req as any).cf?.colo, country: (req as any).cf?.country });
+          }
+        }
         if (path === "/api/admin/me") return json(env, { ok: true, email: (await setting(env, "admin_email")) || "", hasLogin: !!(await setting(env, "admin_password")) });
         if (path === "/api/admin/logout" && m === "POST") {
           const t = req.headers.get("X-Admin-Token") || "";
