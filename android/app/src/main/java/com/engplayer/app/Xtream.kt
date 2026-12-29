@@ -121,7 +121,7 @@ class XtreamClient(private val p: Playlist) {
         parseCats(callArr("$base/player_api.php?$auth&action=${catAction(kind)}"))
 
     suspend fun streams(kind: StreamKind): List<StreamItem> =
-        parseList(callArr("$base/player_api.php?$auth&action=${streamAction(kind)}"), kind).sortedBy { it.name.lowercase() }
+        parseList(callArr("$base/player_api.php?$auth&action=${streamAction(kind)}"), kind)  // panel sırası (num) korunur
 
     suspend fun seriesInfo(seriesId: Long): List<Season> = withContext(Dispatchers.IO) {
         val o = obj(get("$base/player_api.php?$auth&action=get_series_info&series_id=$seriesId"))

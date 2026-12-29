@@ -241,30 +241,13 @@ object Prefs {
     }
     fun isFav(ctx: Context, item: StreamItem) = "${item.kind.name}-${item.id}" in favIds(ctx)
 
-    /** Cihaz tipi: "" sorulmadı, "tv", "tablet", "phone" */
-    fun deviceType(ctx: Context): String = p(ctx).getString("device_type", "") ?: ""
-    fun setDeviceType(ctx: Context, t: String) = p(ctx).edit().putString("device_type", t).apply()
-
-    /** Favorileri (kanal / film / dizi) tam bilgiyle sakla; Görüntülenim ekranında gösterilir. */
-    fun favItems(ctx: Context): List<StreamItem> = runCatching {
-        val arr = JSONArray(p(ctx).getString("fav_items", "[]"))
-        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { o ->
-            runCatching { StreamItem(o.getLong("id"), o.optString("name"), o.optString("icon"), o.optString("categoryId"),
-                o.optString("ext"), StreamKind.valueOf(o.optString("kind", "LIVE")), url = o.optString("url")) }.getOrNull() } }
-    }.getOrDefault(emptyList())
-    fun toggleFavItem(ctx: Context, item: StreamItem) {
-        val key = "${item.kind.name}-${item.id}"
-        val ids = favIds(ctx)
-        setFavIds(ctx, if (key in ids) ids - key else ids + key)
-        val cur = favItems(ctx).filterNot { "${it.kind.name}-${it.id}" == key }
-        val add = if (key in ids) emptyList() else listOf(item)
-        val next = cur + add
-        val arr = JSONArray()
-        next.forEach { it -> arr.put(JSONObject().put("id", it.id).put("name", it.name).put("icon", it.icon)
-            .put("categoryId", it.categoryId).put("ext", it.ext).put("kind", it.kind.name).put("url", it.url)) }
-        p(ctx).edit().putString("fav_items", arr.toString()).apply()
+    /** Film/dizi kaldığı yerden devam: ms cinsinden pozisyon ("kind-id" anahtarıyla). */
+    fun resumePos(ctx: Context, item: StreamItem): Long = p(ctx).getLong("pos_${item.kind.name}_${item.id}", 0L)
+    fun setResumePos(ctx: Context, item: StreamItem, ms: Long) {
+        if (ms < 15000L) p(ctx).edit().remove("pos_${item.kind.name}_${item.id}").apply()
+        else p(ctx).edit().putLong("pos_${item.kind.name}_${item.id}", ms).apply()
     }
-    fun isFav(ctx: Context, item: StreamItem) = "${item.kind.name}-${item.id}" in favIds(ctx)
+    fun clearResumePos(ctx: Context, item: StreamItem) = p(ctx).edit().remove("pos_${item.kind.name}_${item.id}").apply()
 
     fun pin(ctx: Context): String = p(ctx).getString("pin", "8876") ?: "8876"
     fun setPin(ctx: Context, pin: String) = p(ctx).edit().putString("pin", pin).apply()

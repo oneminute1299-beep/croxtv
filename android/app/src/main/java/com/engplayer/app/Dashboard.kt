@@ -73,7 +73,7 @@ private fun playExternal(ctx: Context, url: String, title: String) {
     }
 }
 
-fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>? = null) {
+fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>? = null, startMs: Long = 0L) {
     if (item.kind == StreamKind.LIVE) {
         LiveCache.list = list?.takeIf { it.isNotEmpty() } ?: listOf(item)
         LiveCache.index = LiveCache.list.indexOf(item).coerceAtLeast(0)
@@ -83,6 +83,7 @@ fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>
     intent.putExtra("title", item.name).putExtra("logo", item.icon)
     intent.putExtra("category", item.categoryId).putExtra("kind", item.kind.name).putExtra("streamItemId", item.id).putExtra("icon", item.icon)
     intent.putExtra("live", item.kind == StreamKind.LIVE)
+    if (item.kind != StreamKind.LIVE) intent.putExtra("startMs", startMs)
     if (p.type == SourceType.XTREAM) {
         intent.putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password)
         if (item.kind == StreamKind.LIVE) intent.putExtra("streamId", item.id)
@@ -445,7 +446,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
             coroutineScope {
                 val c = async { Repo.categories(p, kind) }
                 val a = async { kindItems(p, kind) }
-                categories = applyCatPrefs(ctx, kind, c.await()); items = a.await().sortedByDescending { it.id }
+                categories = applyCatPrefs(ctx, kind, c.await()); items = a.await()
             }
         }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
         loading = false
@@ -494,6 +495,7 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     }
     val key = "${movie.kind}-${movie.id}"
     val fav = key in favs
+    val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.94f).heightIn(max = 720.dp)) {
             Row(Modifier.padding(20.dp)) {
@@ -509,7 +511,13 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     if (!info["plot"].orEmpty().isNullOrBlank()) Text(info["plot"].orEmpty(), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 14.dp))
                     Spacer(Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionButton("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
+                        val mm = "%d:%02d".format(resume / 60000, resume / 1000 % 60)
+                        if (resume > 0) {
+                            ActionButton("▶ Devam et ($mm)", { onDismiss(); playItem(ctx, p, movie, startMs = resume) }, requester = first)
+                            ActionButton("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) })
+                        } else {
+                            ActionButton("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
+                        }
                         ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
                         ActionButton("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
                     }
@@ -568,8 +576,13 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                     verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
                     val eps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
                     items(eps, key = { it.id }) { ep ->
+                        val epItem = StreamItem(ep.id, "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm", ep.icon.ifBlank { series.icon },
+                            categoryId = "ep", kind = StreamKind.MOVIE)
+                        val epPos = Prefs.resumePos(ctx, epItem)
                         FocusCard({
                             ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+                                .putExtra("startMs", epPos)
+                                .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
                                 .putExtra("url", UrlBuilder.series(p, ep)).putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
                                 .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
                                 .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
@@ -578,6 +591,8 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                             Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 13.sp)
                             Text(ep.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 6.dp))
+                            if (epPos > 0) Text("▶ %d:%02d'den devam".format(epPos / 60000, epPos / 1000 % 60), color = Accent, fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 4.dp))
                         } }
                     }
                 }

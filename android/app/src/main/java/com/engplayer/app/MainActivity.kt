@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -27,6 +28,9 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        val resumeItem = if (intent.hasExtra("epKindId"))
+            StreamItem(intent.getLongExtra("epKindId", 0L), intent.getStringExtra("epName") ?: "", intent.getStringExtra("epIcon") ?: "", "ep", "", StreamKind.MOVIE)
+        else StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: StreamKind.MOVIE)
         setContent {
             EngTheme {
                 var activation by remember { mutableStateOf(Prefs.activation(this@MainActivity)) }
@@ -137,6 +141,22 @@ class PlayerActivity : ComponentActivity() {
                         XtreamClient(p).subtitles(streamId)
                     }.onSuccess { subtitles = it }
                 }
+                LaunchedEffect(Unit) {
+                    // kaldığı yerden devam
+                    val start = intent.getLongExtra("startMs", 0L)
+                    if (!live && start > 0) {
+                        while (ui.player?.playbackState != Player.STATE_READY) kotlinx.coroutines.delay(300)
+                        ui.player?.seekTo(start)
+                    }
+                }
+                LaunchedEffect(Unit) {
+                    // pozisyonu her 5 sn'de kaydet (film/dizi)
+                    if (!live) while (true) {
+                        kotlinx.coroutines.delay(5000)
+                        val pl = ui.player ?: continue
+                        if (pl.playbackState == Player.STATE_ENDED) Prefs.clearResumePos(this@PlayerActivity, resumeItem) else Prefs.setResumePos(this@PlayerActivity, resumeItem, pl.currentPosition)
+                    }
+                }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
                     onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i },
                     subtitleUrls = subtitles)
@@ -161,8 +181,9 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO ->
                 if (!ui.showControls) { ui.showControls = true; return true }
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(-30000); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(30000); return true }
+            // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(-5000); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(5000); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { ui.seek(-30000); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { ui.seek(30000); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { val p = ui.player ?: return false; if (p.isPlaying) p.pause() else p.play(); ui.showControls = true; return true }
@@ -182,6 +203,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
+
+    override fun onPause() {
+        super.onPause()
+        if (!intent.getBooleanExtra("live", false)) ui.player?.let { Prefs.setResumePos(this, resumeItem, it.currentPosition) }
+    }
 
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */
     fun exitByUser() {
