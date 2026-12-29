@@ -64,6 +64,9 @@ class PlayerUi {
     /** Kontroller kapalıyken yapılan sarımda kısa gösterge (ms sapma); id her sarımda artar. */
     var seekToast by mutableStateOf(0L)
     var seekToastId by mutableIntStateOf(0)
+    /** Kanal listesinde odaklı kanal ve açık seçenek menüsü (harici oynatıcı, favori …). */
+    var overlayFocus by mutableStateOf<StreamItem?>(null)
+    var channelMenuFor by mutableStateOf<StreamItem?>(null)
     var curIndex by mutableStateOf(-1)
     var channels: List<StreamItem> = emptyList()
     var player: ExoPlayer? = null
@@ -74,7 +77,7 @@ class PlayerUi {
 @Composable
 fun PlayerScreen(
     ui: PlayerUi, url: String, title: String, category: String, logo: String, live: Boolean,
-    epg: String, clock: String, onPickChannel: (Int) -> Unit, onPickItem: (StreamItem) -> Unit,
+    epg: String, clock: String, onPickChannel: (Int) -> Unit, onPickItem: (StreamItem) -> Unit, onExternal: (StreamItem) -> Unit,
     subtitleUrls: List<Pair<String, String>>
 ) {
     val ctx = LocalContext.current
@@ -330,14 +333,15 @@ fun PlayerScreen(
                         itemsIndexed(list, key = { i, it -> "${pcat}-${it.id}-$i" }) { i, ch ->
                             val isCur = ch.id == curId
                             var fv by remember(ch.id, favVer) { mutableStateOf("LIVE-${ch.id}" in favIds) }
-                            val holdMod = Modifier.fillMaxWidth().onKeyEvent { e ->
-                                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount >= 2 &&
-                                    e.nativeKeyEvent.keyCode in setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER)) {
-                                    Prefs.toggleFavItem(ctx, ch); fv = !fv; favVer++
-                                    android.widget.Toast.makeText(ctx, if (fv) "★ Favorilere eklendi: ${ch.name}" else "Favoriden çıkarıldı: ${ch.name}", android.widget.Toast.LENGTH_SHORT).show()
-                                    true
-                                } else false
-                            }
+                            // kanal üstünde OK'yi basılı tutunca (yanıp sönmeden) seçenek menüsü açılır
+                            val holdMod = Modifier.fillMaxWidth()
+                                .onFocusChanged { if (it.isFocused) ui.overlayFocus = ch }
+                                .onKeyEvent { e ->
+                                    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount >= 2 &&
+                                        e.nativeKeyEvent.keyCode in setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER)) {
+                                        ui.channelMenuFor = ch; true
+                                    } else false
+                                }
                             FocusCard({
                                 if (ui.overlayFor == ch.id && isCur) {
                                     // aynı kanala ikinci kez basınca: tam ekran
@@ -359,10 +363,23 @@ fun PlayerScreen(
                 }
             }
             // kumandayı göster
-            Text("OK: izle / tekrar OK: tam ekran   Basılı tut: favori   ◄: kategoriler   CH+/CH-: kanal   Geri: kapat", color = Color.LightGray,
+            Text("OK: izle / tekrar OK: tam ekran   Basılı tut / KIRMIZI: seçenekler   ◄: kategoriler   CH+/CH-: kanal   Geri: kapat", color = Color.LightGray,
                 fontSize = 13.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 6.dp).background(Color(0x99000000)).padding(6.dp))
         }
 
+        ui.channelMenuFor?.let { ch ->
+            MenuDialog("Kanal: ${ch.name}") { close ->
+                ActionButton("▶  İzle", { close(); ui.overlay = false; ui.showControls = false })
+                ActionButton((if ("LIVE-${ch.id}" in Prefs.favIds(ctx)) "★  Favoriden çıkar" else "☆  Favoriye ekle"), {
+                    Prefs.toggleFavItem(ctx, ch); favVer++
+                    android.widget.Toast.makeText(ctx, if (Prefs.isFav(ctx, ch)) "★ Favorilere eklendi" else "Favoriden çıkarıldı", android.widget.Toast.LENGTH_SHORT).show()
+                    ui.channelMenuFor = null
+                })
+                ActionButton("Harici oynatıcı", { ui.channelMenuFor = null; onExternal(ch) })
+                ActionButton("Bilgi (EPG / saat)", { ui.channelMenuFor = null; ui.overlay = false; ui.infoOnly = true; ui.showControls = true })
+                ActionButton("Kapat", { ui.channelMenuFor = null })
+            }
+        }
         if (showSubMenu) MenuDialog("Altyazı") { close ->
             val hasEmbedded = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT).isNotEmpty()
             if (hasEmbedded) ActionButton((if (subSel == -2) "✔ " else "") + "Gömülü altyazı", { subSel = -2; close() })

@@ -48,10 +48,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
-                    DashboardScreen(branding, activation!!, {
-                        clearAccount(this@MainActivity)
-                        activation = null
-                    }, { finishAffinity() })
+                    key(activation!!.username, activation!!.server, activation!!.url) {
+                        DashboardScreen(branding, activation!!, {
+                            clearAccount(this@MainActivity)
+                            activation = null
+                        }, { finishAffinity() }, onSwitch = { a ->
+                            LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1
+                            activatePlaylist(this@MainActivity, a); activation = a
+                        })
+                    }
                 } else {
                     ActivationScreen(branding, { activation = Prefs.activation(this@MainActivity) },
                         { finishAffinity() },
@@ -161,6 +166,11 @@ class PlayerActivity : ComponentActivity() {
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
                     onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i },
                     onPickItem = { ch -> pickItem(ch) },
+                    onExternal = { ch -> runCatching {
+                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            .setDataAndType(android.net.Uri.parse(ch.url.ifBlank { UrlBuilder.live(p, ch) }), "video/*")
+                            .putExtra("title", ch.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } },
                     subtitleUrls = subtitles)
             }
         }
@@ -196,6 +206,8 @@ class PlayerActivity : ComponentActivity() {
             // kumandanın renkli/Y/MENU tuşu: oynayan kanalı favoriye ekler/çıkarır
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU ->
                 if (live && event?.repeatCount == 0) {
+                    // liste açıksa odaklı kanal, kapalıysa oynayan kanal için seçenek menüsü
+                    if (ui.overlay) { ui.overlayFocus?.let { ui.channelMenuFor = it }; return true }
                     val ch = ui.channels.getOrNull(ui.curIndex) ?: return false
                     Prefs.toggleFavItem(this, ch)
                     android.widget.Toast.makeText(this, if (Prefs.isFav(this, ch)) "★ Favorilere eklendi: ${ch.name}" else "Favoriden çıkarıldı: ${ch.name}", android.widget.Toast.LENGTH_SHORT).show()

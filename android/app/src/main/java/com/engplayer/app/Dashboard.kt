@@ -101,13 +101,13 @@ private fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>):
 private fun catKey(kind: StreamKind, c: Category) = "${kind.name}:${c.id}"
 
 enum class NavItem(val label: String) {
-    LIVE("Canlı TV"), MOVIES("Filmler"), SERIES("Diziler"), HISTORY("Görüntülenim"), SETTINGS("Ayarlar"), EXIT("Çıkış")
+    LIVE("Canlı TV"), MOVIES("Filmler"), SERIES("Diziler"), ACCOUNTS("Hesaplarım"), HISTORY("Görüntülenim"), SETTINGS("Ayarlar"), EXIT("Çıkış")
 }
 
 /* ---------- ana ekran ---------- */
 
 @Composable
-fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit) {
+fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit, onSwitch: (Activation) -> Unit = {}) {
     val ctx = LocalContext.current
     val playlist = remember { Session.playlist ?: Prefs.playlists(ctx).firstOrNull() }
     var nav by remember { mutableStateOf(NavItem.LIVE) }
@@ -191,6 +191,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                             Icon(when (item) {
                                 NavItem.LIVE -> Icons.Filled.LiveTv; NavItem.MOVIES -> Icons.Filled.Movie
                                 NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History
+                                NavItem.ACCOUNTS -> Icons.Filled.SwitchAccount
                                 NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
                             }, null, tint = if (nav == item) Cyan else Color.LightGray)
                             Spacer(Modifier.width(12.dp))
@@ -203,7 +204,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.10", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.11", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -217,6 +218,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { playLive(LiveCache.all.ifEmpty { LiveCache.list }) })
                 NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE)
                 NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
+                NavItem.ACCOUNTS -> AccountsScreen(activation, onSwitch)
                 NavItem.HISTORY -> HistoryScreen(playlist)
                 NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding) }
                 NavItem.EXIT -> Unit
@@ -486,6 +488,45 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
     }
     movie?.let { m -> MovieDetail(ctx, p, m) { movie = null } }
     series?.let { s -> SeriesDetail(ctx, p, s) { series = null } }
+}
+
+/* ---------- hesaplarım (çoklu hesap geçişi) ---------- */
+
+@Composable
+fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit) {
+    val ctx = LocalContext.current
+    var accounts by remember { mutableStateOf(Prefs.accounts(ctx)) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    fun keyOf(a: Activation) = "${a.type}|${a.server}|${a.username}"
+    val cur = keyOf(current)
+    Column(Modifier.fillMaxSize().padding(horizontal = 26.dp)) {
+        Text("HESAPLARIM", fontSize = 24.sp, fontWeight = FontWeight.Black)
+        Text("Kayıtlı hesaplar arasında geçiş yapın. Yeni hesap eklemek için Ayarlar → Çıkış → M3U / Xtream sekmesinden giriş yapın.",
+            color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
+        if (accounts.isEmpty()) Text("Kayıtlı hesap yok.", color = Color.Gray, fontSize = 18.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            itemsIndexed(accounts, key = { _, a -> keyOf(a) + a.password }) { i, a ->
+                val isCur = keyOf(a) == cur
+                val panelName = a.panel.ifBlank { a.server.removePrefix("http://").removePrefix("https://").substringBefore(":").ifBlank { "M3U" } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FocusCard({ if (!isCur) onSwitch(a) }, Modifier.weight(1f), if (i == 0) first else null, RoundedCornerShape(10.dp)) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text((if (isCur) "● " else "○ "), color = if (isCur) Cyan else Color.Gray, fontSize = 20.sp)
+                            Column(Modifier.weight(1f)) {
+                                Text(a.name.ifBlank { a.username }, color = if (isCur) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Panel: $panelName  ·  Kullanıcı: ${a.username}  ·  Bitiş: ${formatExpiry(a.expires)}",
+                                    color = Color.LightGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (isCur) Text("Aktif", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (!isCur) ActionButton("Sil", { Prefs.removeAccount(ctx, a); accounts = Prefs.accounts(ctx) })
+                }
+            }
+        }
+    }
 }
 
 /* ---------- film detay ---------- */

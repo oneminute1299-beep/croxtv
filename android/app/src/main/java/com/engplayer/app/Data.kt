@@ -202,14 +202,32 @@ object Prefs {
     fun activation(ctx: Context): Activation? = p(ctx).getString("activation", null)?.let {
         runCatching { activationFromJson(it) }.getOrNull()
     }
+    private fun actJson(a: Activation) = JSONObject().put("status", a.status).put("name", a.name)
+        .put("type", a.type).put("url", a.url).put("server", a.server)
+        .put("username", a.username).put("password", a.password)
+        .put("expires", a.expires).put("panel", a.panel).put("message", a.message)
     fun setActivation(ctx: Context, activation: Activation) {
-        val o = JSONObject().put("status", activation.status).put("name", activation.name)
-            .put("type", activation.type).put("url", activation.url).put("server", activation.server)
-            .put("username", activation.username).put("password", activation.password)
-            .put("expires", activation.expires).put("panel", activation.panel).put("message", activation.message)
-        p(ctx).edit().putString("activation", o.toString()).apply()
+        p(ctx).edit().putString("activation", actJson(activation).toString()).apply()
+        // aktif her hesap "Hesaplarım" listesinde saklanır (kaç hesap olursa olsun)
+        if (activation.status == "active") saveAccount(ctx, activation)
     }
     fun clearActivation(ctx: Context) = p(ctx).edit().remove("activation").apply()
+
+    /** Cihazdaki kayıtlı hesaplar (DNS, Germany …). */
+    fun accounts(ctx: Context): List<Activation> = runCatching {
+        val arr = JSONArray(p(ctx).getString("accounts", "[]") ?: "[]")
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { runCatching { activationFromJson(it.toString()) }.getOrNull() } }
+    }.getOrDefault(emptyList())
+    private fun accountKey(a: Activation) = "${a.type.lowercase()}|${a.server.trimEnd('/').lowercase()}|${a.username}"
+    fun saveAccount(ctx: Context, a: Activation) {
+        val list = accounts(ctx).filterNot { accountKey(it) == accountKey(a) } + a
+        val arr = JSONArray(); list.forEach { arr.put(actJson(it)) }
+        p(ctx).edit().putString("accounts", arr.toString()).apply()
+    }
+    fun removeAccount(ctx: Context, a: Activation) {
+        val arr = JSONArray(); accounts(ctx).filterNot { accountKey(it) == accountKey(a) }.forEach { arr.put(actJson(it)) }
+        p(ctx).edit().putString("accounts", arr.toString()).apply()
+    }
     fun deviceMac(ctx: Context): String? = p(ctx).getString("device_mac", null)
     fun setDeviceMac(ctx: Context, mac: String) = p(ctx).edit().putString("device_mac", mac).apply()
     /** Arka plana alınca yayın sürsün mü (varsayılan: kapalı = uygulama çıkış yapar). */
