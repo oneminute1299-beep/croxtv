@@ -35,10 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.staticCompositionLocalOf
-
-val LocalAct = staticCompositionLocalOf<() -> Unit> { {} }
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -78,10 +76,6 @@ class PlayerUi {
     var curSeq by mutableIntStateOf(0)
     /** Kanal listesinde yazılan numara göstergesi. */
     var numIndicator by mutableStateOf("")
-    var actTick by mutableIntStateOf(0)
-    /** Alt butona her dokunuşta artar (SmallBtn içinden çağrılır). */
-    var actTick by mutableIntStateOf(0)
-    val act: () -> Unit = { lastAct++; actTick++ }
     var channels: List<StreamItem> = emptyList()
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
@@ -640,3 +634,5 @@ private fun downloadSub(ctx: android.content.Context, url: String, i: Int): File
     val body = subHttp.newCall(Request.Builder().url(url).build()).execute().use { it.body?.bytes() ?: return null }
     f.writeBytes(body); f
 }.getOrNull()
+
+val LocalAct = staticCompositionLocalOf<() -> Unit> { {} }

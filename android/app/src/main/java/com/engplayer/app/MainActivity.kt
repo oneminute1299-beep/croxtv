@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -206,6 +207,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private var numJob: kotlinx.coroutines.Job? = null
+    private val numScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (ui.showControls) ui.lastAct++
@@ -220,7 +222,7 @@ class PlayerActivity : ComponentActivity() {
             if (d >= 0) {
                 ui.numIndicator = (ui.numIndicator + d).take(4)
                 numJob?.cancel()
-                numJob = androidx.lifecycle.lifecycleScope.launchWhenStarted {
+                numJob = numScope.launch {
                     kotlinx.coroutines.delay(1300)
                     val n = ui.numIndicator.toIntOrNull() ?: 0
                     ui.numIndicator = ""
@@ -230,7 +232,7 @@ class PlayerActivity : ComponentActivity() {
                         ui.channels = list; ui.curIndex = idx; LiveCache.index = idx; ui.curSeq++
                         ui.overlay = false; ui.infoOnly = true; ui.showControls = true
                     } else android.widget.Toast.makeText(this@PlayerActivity, "Bu listede $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
-                }
+                } }
                 return true
             }
         }
