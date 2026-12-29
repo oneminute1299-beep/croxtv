@@ -133,7 +133,9 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     var showSearch by remember { mutableStateOf(false) }
     LaunchedEffect(playlist?.id, activation.status) {
         val p = playlist ?: return@LaunchedEffect
-        if (activation.status != "active" || LiveCache.all.isNotEmpty() || LiveCache.restore(activation.server, activation.username)) return@LaunchedEffect
+        if (activation.status != "active" || LiveCache.all.isNotEmpty()) return@LaunchedEffect
+        if (Prefs.allPanels(ctx)) { if (LiveCache.curKey != "ALL") runCatching { Panels.loadLive(ctx, p) }; return@LaunchedEffect }
+        if (LiveCache.restore(activation.server, activation.username)) return@LaunchedEffect
         runCatching {
             coroutineScope {
                 val c = async { Repo.categories(p, StreamKind.LIVE) }
@@ -269,8 +271,8 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
         loading = true; error = ""
         runCatching {
             coroutineScope {
-                val m = async { kindItems(p, StreamKind.MOVIE) }
-                val s = async { kindItems(p, StreamKind.SERIES) }
+                val m = async { Panels.items(ctx, p, StreamKind.MOVIE) }
+                val s = async { Panels.items(ctx, p, StreamKind.SERIES) }
                 movies = m.await().sortedByDescending { it.id }.take(20); series = s.await().sortedByDescending { it.id }.take(20)
             }
         }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
@@ -319,15 +321,17 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     var retry by remember { mutableIntStateOf(0) }
     val ctx = LocalContext.current
     LaunchedEffect(retry) {
-        if (LiveCache.all.isEmpty()) {
+        if (LiveCache.all.isEmpty() || (Prefs.allPanels(ctx) && LiveCache.curKey != "ALL")) {
             loading = true
             runCatching {
-                coroutineScope {
-                    val c = async { Repo.categories(p, StreamKind.LIVE) }
-                    val a = async { kindItems(p, StreamKind.LIVE) }
-                    LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
+                if (Prefs.allPanels(ctx)) Panels.loadLive(ctx, p) else {
+                    coroutineScope {
+                        val c = async { Repo.categories(p, StreamKind.LIVE) }
+                        val a = async { kindItems(p, StreamKind.LIVE) }
+                        LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
+                    }
+                    LiveCache.curKey = LiveCache.keyOf(p.server, p.username); LiveCache.save()
                 }
-                LiveCache.curKey = LiveCache.keyOf(p.server, p.username); LiveCache.save()
             }
             loading = false
         }
@@ -402,7 +406,7 @@ private fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, m
         val c = ch ?: return@LaunchedEffect
         epgLoading = true
         delay(400)
-        runCatching { Repo.epg(p, c) }.onSuccess { epg = it }
+        runCatching { Repo.epg(Panels.resolve(c, p), c) }.onSuccess { epg = it }
         epgLoading = false
     }
     Column(modifier.background(Color(0xFF171B21), RoundedCornerShape(10.dp)).padding(14.dp).verticalScroll(rememberScrollState())) {
@@ -515,7 +519,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
         if (k0 != null) {
             if (cache[k0].isNullOrEmpty()) {
                 loading = true; error = ""
-                runCatching { kindItems(p, k0) }.onSuccess { cache[k0] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
+                runCatching { Panels.items(ctx, p, k0) }.onSuccess { cache[k0] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
                 loading = false
             }
         } else if (StreamKind.values().any { cache[it].isNullOrEmpty() }) {
@@ -523,7 +527,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
             loading = true; error = ""
             coroutineScope {
                 StreamKind.values().map { k -> async {
-                    if (cache[k].isNullOrEmpty()) runCatching { kindItems(p, k) }.onSuccess { cache[k] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
+                    if (cache[k].isNullOrEmpty()) runCatching { Panels.items(ctx, p, k) }.onSuccess { cache[k] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
                 } }.forEach { it.await() }
             }
             loading = false
@@ -590,6 +594,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit) {
     var accounts by remember { mutableStateOf(Prefs.accounts(ctx)) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    var allP by remember { mutableStateOf(Prefs.allPanels(ctx)) }
     fun keyOf(a: Activation) = "${a.type}|${a.server}|${a.username}"
     val cur = keyOf(current)
     Column(Modifier.fillMaxSize().padding(horizontal = 26.dp)) {
@@ -597,6 +602,17 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit) {
         Text("Kayıtlı hesaplar arasında geçiş yapın. Yeni hesap eklemek için Ayarlar → Çıkış → M3U / Xtream sekmesinden giriş yapın.",
             color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
         if (accounts.isEmpty()) Text("Kayıtlı hesap yok.", color = Color.Gray, fontSize = 18.sp)
+        FocusCard({ val n = !allP; Prefs.setAllPanels(ctx, n); allP = n; Panels.reset(); LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = "" },
+            Modifier.fillMaxWidth(), null, RoundedCornerShape(10.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (allP) "[X] " else "[ ] ", color = if (allP) Cyan else Color.Gray, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Column {
+                    Text("Tüm panelleri birleştir", color = if (allP) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tüm hesapların canlı kanalları, filmleri ve dizileri tek listede gelir (PanelAdı · Kategori). Kapatınca yalnızca seçili hesap görünür.",
+                        color = Color.LightGray, fontSize = 14.sp)
+                }
+            }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(accounts, key = { _, a -> keyOf(a) + a.password }) { i, a ->
                 val isCur = keyOf(a) == cur

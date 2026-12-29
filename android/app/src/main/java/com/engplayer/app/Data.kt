@@ -237,6 +237,8 @@ object Prefs {
     fun resumeLast(ctx: Context): Boolean = p(ctx).getBoolean("resume_last", false)
     fun setResumeLast(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("resume_last", on).apply()
     /** Cihaz tipi: "" sorulmadı, "tv", "tablet", "phone" */
+    fun allPanels(ctx: Context): Boolean = p(ctx).getBoolean("all_panels", false)
+    fun setAllPanels(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("all_panels", on).apply()
     fun deviceType(ctx: Context): String = p(ctx).getString("device_type", "") ?: ""
     fun setDeviceType(ctx: Context, t: String) = p(ctx).edit().putString("device_type", t).apply()
 

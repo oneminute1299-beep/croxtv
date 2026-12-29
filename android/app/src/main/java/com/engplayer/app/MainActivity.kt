@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                         }, { finishAffinity() }, onAddAccount = {
                         clearAccount(this@MainActivity)
                         activation = null
-                    }, onSwitch = { a ->
+                    }, onSwitch = { Prefs.setAllPanels(this, false); Panels.reset(); LiveCache.curKey = ""; a ->
                             LiveCache.save()
                             LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                             activatePlaylist(this@MainActivity, a); activation = a
