@@ -3,6 +3,8 @@ package com.engplayer.app
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -127,13 +129,13 @@ fun PlayerScreen(
     }
 
     // kumanda otomatik gizleme
-    LaunchedEffect(ui.showControls, ui.overlay) { if (ui.showControls && !ui.overlay) { delay(6000); if (!ui.overlay) ui.showControls = false } }
 
     var showSubMenu by remember { mutableStateOf(false) }
     var showTrackMenu by remember { mutableStateOf(false) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { pos = player.currentPosition; dur = player.duration.coerceAtLeast(0); delay(500) } }
+    LaunchedEffect(ui.showControls, ui.overlay, pos) { if (ui.showControls && !ui.overlay) { delay(5000); if (!ui.overlay) ui.showControls = false } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { c ->
@@ -172,23 +174,33 @@ fun PlayerScreen(
                         Text(fmt(pos), color = Color.White, fontSize = 14.sp)
                         Slider(value = pos.toFloat(), onValueChange = { player.seekTo(it.toLong()) },
                             valueRange = 0f..dur.toFloat(), colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan),
+                            // çubuk odaktayken her ◄► basışı 1 dakika atlar
+                            modifier = Modifier.onKeyEvent { e ->
+                                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
+                                when (e.nativeKeyEvent.keyCode) {
+                                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { ui.seek(60000); true }
+                                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { ui.seek(-60000); true }
+                                    else -> false
+                                }
+                            },
                             modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
                         Text(fmt(dur), color = Color.White, fontSize = 14.sp)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     if (live && ui.channels.isNotEmpty()) {
                         ActionButton("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
                     } else {
+                        ActionButton("⏪ -1dk", { ui.seek(-60000) })
                         ActionButton("⏪ -30sn", { ui.seek(-30000) })
-                        ActionButton("⏪ -10sn", { ui.seek(-10000) })
                     }
                     ActionButton(if (playing) "⏸ Durdur" else "▶ Oynat", { if (player.isPlaying) player.pause() else player.play() })
                     if (live && ui.channels.isNotEmpty()) {
                         ActionButton("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
                     } else {
-                        ActionButton("⏩ +10sn", { ui.seek(10000) })
                         ActionButton("⏩ +30sn", { ui.seek(30000) })
+                        ActionButton("⏩ +1dk", { ui.seek(60000) })
                     }
                     if (!live) ActionButton("Hız ${speed}x", {
                         val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)

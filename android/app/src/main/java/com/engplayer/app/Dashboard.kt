@@ -199,7 +199,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.5", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.6", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -219,10 +219,27 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             }
         }
     }
+    if (Prefs.deviceType(ctx).isBlank()) DeviceTypeDialog { t -> Prefs.setDeviceType(ctx, t) }
     if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }) { showChannels = false }
     if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
 }
 
+@Composable
+private fun DeviceTypeDialog(onPick: (String) -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    AlertDialog(onDismissRequest = {}, title = { Text("Hangi cihazdasınız?") },
+        text = { Text("Ekran düzeni cihaza göre ayarlanır. Sonra Ayarlar'dan değiştirebilirsiniz.") },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionButton("📺 TV", { onPick("tv") }, requester = first)
+                ActionButton("📱 Telefon", { onPick("phone") })
+                ActionButton("▭ Tablet", { onPick("tablet") })
+            }
+        })
+}
+
+@Composable
 private fun clockText() = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
 private fun dateText() = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
 
@@ -499,8 +516,8 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ActionButton(if (fav) "★ Favoriden çıkar" else "☆ Favoriye ekle", {
-                            favs = if (fav) favs - key else favs + key
-                            Prefs.setFavIds(ctx, favs)
+                            Prefs.toggleFavItem(ctx, movie)
+                            favs = Prefs.favIds(ctx)
                         })
                         ActionButton("Kapat", onDismiss)
                     }
@@ -519,6 +536,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     var error by remember { mutableStateOf("") }
     var season by remember { mutableIntStateOf(1) }
     var retry by remember { mutableIntStateOf(0) }
+    var fav by remember { mutableStateOf(Prefs.isFav(ctx, series)) }
     val first = remember { FocusRequester() }
     LaunchedEffect(retry) {
         loading = true; error = ""
@@ -534,7 +552,11 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                 Text(series.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ActionButton("Kapat", onDismiss, requester = first)
+                    ActionButton(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
+                        Prefs.toggleFavItem(ctx, series); fav = !fav
+                    }, requester = first)
+                    Spacer(Modifier.width(8.dp))
+                    ActionButton("Kapat", onDismiss)
                     Spacer(Modifier.width(12.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(seasons, key = { it.number }) { s -> ActionButton("Sezon ${s.number}", { season = s.number }) }
@@ -572,12 +594,40 @@ fun HistoryScreen(p: Playlist) {
     var items by remember { mutableStateOf(Prefs.history(ctx)) }
     var sel by remember { mutableStateOf<StreamItem?>(null) }
     val first = remember { FocusRequester() }
+    var favs by remember { mutableStateOf(Prefs.favItems(ctx)) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val live = items.filter { it.kind == StreamKind.LIVE }
     val vods = items.filter { it.kind != StreamKind.LIVE }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text("Görüntülenim", fontSize = 26.sp, fontWeight = FontWeight.Black) }
         if (items.isEmpty()) item { Text("Henüz izlenen bir yayın yok.", color = Color.Gray) }
+        if (favs.isNotEmpty()) item {
+            Column {
+                Text("Favorilerim", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(favs, key = { _, it -> "f${it.kind}${it.id}" }) { i, it ->
+                        FocusCard({
+                            when (it.kind) {
+                                StreamKind.LIVE -> playItem(ctx, p, it)
+                                StreamKind.SERIES -> sel = it
+                                else -> sel = it
+                            }
+                        }, Modifier.width(200.dp), if (i == 0) first else null) {
+                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(model = it.icon, contentDescription = it.name, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34)))
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                                    Text(if (it.kind == StreamKind.LIVE) "Kanal" else if (it.kind == StreamKind.SERIES) "Dizi" else "Film",
+                                        color = Cyan, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (live.isNotEmpty()) item {
             Column {
                 Text("Son izlenen kanallar", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
@@ -609,7 +659,8 @@ fun HistoryScreen(p: Playlist) {
             }
         }
     }
-    sel?.let { s -> MovieDetail(ctx, p, s) { sel = null } }
+    sel?.let { s -> if (s.kind == StreamKind.SERIES) SeriesDetail(ctx, p, s) { sel = null; favs = Prefs.favItems(ctx) }
+                   else MovieDetail(ctx, p, s) { sel = null; favs = Prefs.favItems(ctx) } }
 }
 
 /* ---------- ayarlar (şifresiz) ---------- */
@@ -630,6 +681,12 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 Text(k, color = Color.Gray, fontSize = 13.sp)
                 Text(v.ifBlank { "Belirtilmemiş" }, fontSize = 17.sp, modifier = Modifier.padding(bottom = 10.dp))
             }
+            var devType by remember { mutableStateOf(Prefs.deviceType(ctx)) }
+            ActionButton("Ekran tipi: " + when (devType) { "tv" -> "TV"; "phone" -> "Telefon"; "tablet" -> "Tablet"; else -> "Seçilmedi" }, {
+                val n = when (devType) { "tv" -> "phone"; "phone" -> "tablet"; "tablet" -> "tv"; else -> "tv" }
+                devType = n; Prefs.setDeviceType(ctx, n)
+            }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
             ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())
             Text(if (bgPlay) "Uygulamadan çıkıp geri girdiğinizde kanal kaldığı yerden oynamaya devam eder."
                 else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))

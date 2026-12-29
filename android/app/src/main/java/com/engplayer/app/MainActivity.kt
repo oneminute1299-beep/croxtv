@@ -160,8 +160,9 @@ class PlayerActivity : ComponentActivity() {
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO ->
                 if (!ui.showControls) { ui.showControls = true; return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; ui.seek(-10000); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; ui.seek(10000); return true }
+            // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(-30000); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls) { ui.showControls = true; if (!live) ui.seek(30000); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { ui.seek(-30000); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { ui.seek(30000); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { val p = ui.player ?: return false; if (p.isPlaying) p.pause() else p.play(); ui.showControls = true; return true }

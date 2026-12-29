@@ -35,10 +35,24 @@ private val colors = darkColorScheme(
     surfaceVariant = Color(0xFF252B34), onPrimary = Color.White, onBackground = Color.White, onSurface = Color.White
 )
 
+/** Cihaz tipine göre genel ölçek: telefondaki taşmayı önler. */
+fun uiScale(deviceType: String): Float = when (deviceType) {
+    "phone" -> 0.72f
+    "tablet" -> 0.88f
+    else -> 1f
+}
+
 @Composable
 fun EngTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colors) {
-        Surface(modifier = Modifier.fillMaxSize(), color = BgDark) { content() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var device by remember { mutableStateOf(Prefs.deviceType(ctx)) }
+    LaunchedEffect(Unit) { while (true) { val d = Prefs.deviceType(ctx); if (d != device) device = d; kotlinx.coroutines.delay(800) } }
+    val base = androidx.compose.ui.platform.LocalDensity.current
+    val scaled = androidx.compose.ui.unit.Density(base.density * uiScale(device), base.fontScale)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides scaled) {
+        MaterialTheme(colorScheme = colors) {
+            Surface(modifier = Modifier.fillMaxSize(), color = BgDark) { content() }
+        }
     }
 }
 
