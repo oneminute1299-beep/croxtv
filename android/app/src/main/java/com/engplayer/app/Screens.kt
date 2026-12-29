@@ -523,7 +523,11 @@ private fun ManualLogin(ctx: Context, onActive: () -> Unit) {
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var selfPass by remember { mutableStateOf("") }
+    var needPass by remember { mutableStateOf(false) }
+    var allowed by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { val (ok, np) = SiteApi.info(); allowed = ok; needPass = np; if (!ok) error = "Kendi liste ekleme yönetici tarafından kapatıldı." }
     Column(Modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Manuel giriş / test", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -537,14 +541,17 @@ private fun ManualLogin(ctx: Context, onActive: () -> Unit) {
             BrandedTextField("Kullanıcı adı", user, { user = it })
             BrandedTextField("Şifre", pass, { pass = it }, password = true)
         }
+        if (needPass) BrandedTextField("Liste ekleme şifresi (yöneticiden alın)", selfPass, { selfPass = it }, password = true)
         if (error.isNotBlank()) Text(error, color = Accent)
         ActionButton(if (busy) "Bağlanıyor..." else "Giriş Yap", {
+            if (!busy && !allowed) { error = "Kendi liste ekleme yönetici tarafından kapatıldı."; return@ActionButton }
             if (!busy) scope.launch {
                 busy = true; error = ""
                 val a = Activation(status = "active", name = name.ifBlank { "Test üyeliği" },
                     type = if (type == SourceType.M3U) "m3u" else "xtream", url = url,
                     server = UrlBuilder.clean(server), username = user, password = pass)
                 try {
+                    if (needPass || !allowed) SiteApi.checkPass(selfPass)
                     if (type == SourceType.XTREAM) {
                         if (server.isBlank() || user.isBlank() || pass.isBlank()) throw Exception("Tüm alanları doldurun.")
                         XtreamClient(Playlist(1, name, type, server, user, pass)).authenticate()

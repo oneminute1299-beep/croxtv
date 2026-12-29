@@ -76,6 +76,28 @@ object ActivationApi {
     }
 }
 
+object SiteApi {
+    /** Yöneticinin liste ekleme ayarı: kapalı mı, şifre var mı. Sunucuya ulaşılamazsa açık kabul edilir. */
+    suspend fun info(): Pair<Boolean, Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("${Net.base}/api/site").build()
+            XtreamClient.http.newCall(req).execute().use { r ->
+                val o = JSONObject(r.body?.string() ?: "{}")
+                (o.optBoolean("selfInstall", true)) to o.optBoolean("needPass", false)
+            }
+        }.getOrDefault(true to false)
+    }
+    /** Liste ekleme şifresini sunucuda doğrula; hatalıysa mesajla hata fırlatır. */
+    suspend fun checkPass(pass: String) = withContext(Dispatchers.IO) {
+        val body = okhttp3.RequestBody.create("application/json".toMediaType(), JSONObject().put("pass", pass).toString())
+        val req = Request.Builder().url("${Net.base}/api/selfcheck").post(body).build()
+        XtreamClient.http.newCall(req).execute().use { r ->
+            val o = JSONObject(r.body?.string() ?: "{}")
+            if (o.optString("status") != "ok") throw Exception(o.optString("message", "Liste ekleme kapalı"))
+        }
+    }
+}
+
 object PanelApi {
     /** Panel kodu → sunucu adresi arka planda gelir; müşteri yalnızca kullanıcı adı ve şifre girer. */
     suspend fun lookup(panelCode: String): Pair<String, String> = withContext(Dispatchers.IO) {
