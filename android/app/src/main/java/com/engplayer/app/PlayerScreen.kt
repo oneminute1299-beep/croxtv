@@ -159,6 +159,8 @@ fun PlayerScreen(
     // kontroller açılınca odak ilerleme çubuğunda (film/dizi): ◄► ile sar, ▼ ile butonlara in
     LaunchedEffect(ui.showControls) { if (ui.showControls && !ui.infoOnly && !ui.overlay) { delay(80); runCatching { if (!live && dur > 0) seekReq.requestFocus() else playReq.requestFocus() } } }
     // 5 sn hareketsizlikte otomatik gizlenir (kategori listesi açıkken gizlenmez)
+    // kanal değişince (CH+/- ya da seçim) hızlı panel ve liste kapanır
+    LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
     LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly) {
         if (ui.showControls && !ui.overlay) { delay(if (ui.infoOnly) 3500 else 5000); if (!ui.overlay && !showSubMenu && !showTrackMenu) ui.showControls = false }
     }
@@ -269,8 +271,17 @@ fun PlayerScreen(
 
         // sağ hızlı panel: favoriler + son izlenen kanallar
         if (live && ui.quickPanel) {
-            val favs = remember(ui.quickPanel) { Prefs.favItems(ctx).filter { it.kind == StreamKind.LIVE } }
-            val recent = remember(ui.quickPanel) { Prefs.history(ctx).filter { it.kind == StreamKind.LIVE }.take(10) }
+            // her açılışta güncel liste: son izlenen kanal en üstte
+            var favs by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+            var recent by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+            LaunchedEffect(ui.quickPanel, ui.curIndex) {
+                if (ui.quickPanel) {
+                    favs = Prefs.favItems(ctx).filter { it.kind == StreamKind.LIVE }
+                    val curId = ui.channels.getOrNull(ui.curIndex)?.id
+                    recent = (listOfNotNull(ui.channels.getOrNull(ui.curIndex)) + Prefs.history(ctx).filter { it.kind == StreamKind.LIVE && it.id != curId })
+                        .distinctBy { it.id }.take(10)
+                }
+            }
             val qpFirst = remember { FocusRequester() }
             LaunchedEffect(ui.quickPanel) { delay(60); runCatching { qpFirst.requestFocus() } }
             Column(Modifier.align(Alignment.TopEnd).fillMaxHeight(0.9f).widthIn(max = 460.dp).fillMaxWidth(0.38f)
