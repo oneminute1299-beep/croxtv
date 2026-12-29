@@ -265,7 +265,7 @@ fun PlayerScreen(
                     SmallBtn(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
                     SmallBtn("Altyazı", { showSubMenu = true })
                     SmallBtn("Kalite / Ses", { showTrackMenu = true })
-                    if (!live) curItem?.let { SmallBtn("Harici Oynatıcı", { onExternal(it) }) }
+                    curItem?.let { SmallBtn("Harici Oynatıcı", { onExternal(it) }) }
                     Spacer(Modifier.weight(1f))
                 }
             }
