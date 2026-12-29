@@ -254,7 +254,9 @@ export default {
       // QR/eski bağlantılar: worker kökü → müşteri sitesi (?mac= korunur)
       if (path === "/" || path === "/activate") {
         const q = url.searchParams.toString();
-        return Response.redirect(site + "/" + (q ? "?" + q : ""), 302);
+        const dest = (env.SITE_URL || "").replace(/\/+$/, "");
+        if (!dest) return json(env, { ok: true, hint: "site adresi tanımlı değil" });
+        return Response.redirect(dest + "/" + (q ? "?" + q : ""), 302);
       }
 
       if (path === "/api/panels") {
