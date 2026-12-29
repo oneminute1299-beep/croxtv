@@ -288,7 +288,6 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
-    override fun onDestroy() { active.remove(this); super.onDestroy() }
 
     override fun onPause() {
         super.onPause()
