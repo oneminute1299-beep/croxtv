@@ -73,6 +73,8 @@ class PlayerUi {
     var curIndex by mutableStateOf(-1)
     /** Listedeki seçim sırası; aynı numaralı kanal seçilse de yayının yenilenmesini sağlar. */
     var curSeq by mutableIntStateOf(0)
+    /** Kanal listesinde yazılan numara göstergesi. */
+    var numIndicator by mutableStateOf("")
     var channels: List<StreamItem> = emptyList()
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
@@ -341,6 +343,12 @@ fun PlayerScreen(
             }
         }
 
+        // numara yazılırken gösterge
+        if (numIndicator.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = 50.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color(0xE6000000)).padding(horizontal = 26.dp, vertical = 12.dp)) {
+            Text("Kanal: $numIndicator", color = Cyan, fontSize = 30.sp, fontWeight = FontWeight.Black)
+        }
+
         // Kategoriler + kanallar katmanı (OK ile açılır)
         if (live && ui.channels.isNotEmpty() && ui.overlay) {
             // ilk açılışta oynayan kanalın kategorisi seçili gelir (MyDream: "Kategori: [x/y]")
@@ -358,6 +366,23 @@ fun PlayerScreen(
             val catName = when (pcat) { FAV_CAT -> "Favorilerim" ; "" -> "Tüm Kanallar"; else -> LiveCache.cats.firstOrNull { it.id == pcat }?.name ?: "Tüm Kanallar" }
             val state = rememberLazyListState()
             val chReq = remember { FocusRequester() }
+            val scope = rememberCoroutineScope()
+            // kumandadan numara yazınca (ör. 12) bu listedeki 12. kanala atlanır
+            var numBuf by remember { mutableStateOf("") }
+            LaunchedEffect(numBuf) { ui.numIndicator = numBuf }
+            LaunchedEffect(numBuf) {
+                if (numBuf.isEmpty()) return@LaunchedEffect
+                delay(1300)
+                val n = numBuf.toIntOrNull() ?: 0
+                numBuf = ""
+                val idx = n - 1
+                if (idx in list.indices) {
+                    LiveCache.list = list; LiveCache.index = idx; onPickChannel(idx); ui.overlayFor = list[idx].id
+                    runCatching { state.scrollToItem(idx) }
+                } else {
+                    android.widget.Toast.makeText(ctx, "Bu kategoride $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             val focusIdx = remember(pcat, list, curId) { list.indexOfFirst { it.id == curId }.coerceAtLeast(0) }
             LaunchedEffect(list.size) { focusIdx.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
             LaunchedEffect(pcat) {
@@ -369,7 +394,16 @@ fun PlayerScreen(
             val curFav = curCh != null && "LIVE-${curCh.id}" in favIds
             LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
             Row(Modifier.align(Alignment.TopStart).padding(top = 36.dp).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
-                .background(Color(0xB3111317)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                .background(Color(0xB3111317)).padding(10.dp)
+                .onKeyEvent { e ->
+                    val kc = e.nativeKeyEvent.keyCode
+                    val d = when {
+                        kc in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> kc - android.view.KeyEvent.KEYCODE_0
+                        kc in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> kc - android.view.KeyEvent.KEYCODE_NUMPAD_0
+                        else -> -1
+                    }
+                    if (e.type == KeyEventType.KeyDown && d >= 0 && e.nativeKeyEvent.repeatCount == 0) { numBuf = (numBuf + d).take(4); true } else false
+                }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.width(230.dp)) {
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -420,7 +454,7 @@ fun PlayerScreen(
                 }
             }
             // kumandayı göster
-            Text("OK: izle / tekrar OK: tam ekran   Basılı tut / KIRMIZI: seçenekler   ◄: kategoriler   CH+/CH-: kanal   Geri: kapat", color = Color.LightGray,
+            Text("OK: izle   Basılı tut: seçenekler   ◄: kategoriler   Numara yaz: kanala atla   CH+/CH-: kanal   Geri: kapat", color = Color.LightGray,
                 fontSize = 12.sp, maxLines = 1, modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp).background(Color(0x99000000)).padding(6.dp))
         }
 
