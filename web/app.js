@@ -155,7 +155,14 @@
     b.className = "code";
     b.textContent = r.name;
     box.appendChild(b);
-    box.appendChild(document.createTextNode(" panel bağlandı · sadece kullanıcı adı ve şifreyi yazın."));
+    box.appendChild(document.createTextNode(" panel bağlandı · kendi kullanıcı adı ve şifreni yaz."));
+    if (r.server) {
+      const sm = document.createElement("div");
+      sm.className = "mono";
+      sm.style.cssText = "margin-top:6px;font-size:12px;opacity:.75;word-break:break-all";
+      sm.textContent = "Sunucu: " + r.server;
+      box.appendChild(sm);
+    }
     $("user").focus();
   }
   let panelTimer = 0;

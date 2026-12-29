@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -276,23 +277,26 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
             // Panel arka planda bağlı: müşteri yalnızca kullanıcı adı ve şifre girer.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.Link, contentDescription = null, tint = Cyan)
-                Text("Bağlı panel: " + selectedPanel.ifBlank { server }, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Text("Bağlı panel: " + selectedPanel.ifBlank { server }, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Sunucu: " + server, color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                }
                 ActionButton("Panel değiştir", { boundPanel = false; selectedPanel = ""; server = ""; username = ""; password = "" })
             }
             BrandedTextField("Kullanıcı adı", username, { username = it; error = "" })
             BrandedTextField("Şifre", password, { password = it; error = "" }, password = true)
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                BrandedTextField("Panel kodu", pcode, { pcode = it; error = "" }, placeholder = "Örn. P1", modifier = Modifier.weight(1f))
-                ActionButton(if (pcBusy) "Kontrol..." else "Kullan", {
-                    if (!pcBusy && pcode.isNotBlank()) scope.launch {
-                        pcBusy = true; error = ""
-                        runCatching { PanelApi.lookup(pcode) }
-                            .onSuccess { (n, sv) -> selectedPanel = n; server = sv; boundPanel = true }
-                            .onFailure { error = it.message ?: "Panel kodu bulunamadı." }
-                        pcBusy = false
-                    }
-                })
+            BrandedTextField("Panel kodu", pcode, { pcode = it; error = "" }, placeholder = "Panel numarasını yazın (ör. 1111)")
+            LaunchedEffect(pcode) {
+                val c = pcode.trim()
+                if (c.isBlank()) return@LaunchedEffect
+                delay(450)
+                if (pcode.trim() != c) return@LaunchedEffect
+                pcBusy = true; error = ""
+                runCatching { PanelApi.lookup(c) }
+                    .onSuccess { (n, sv) -> selectedPanel = n; server = sv; boundPanel = true }
+                    .onFailure { error = it.message ?: "Panel kodu bulunamadı." }
+                pcBusy = false
             }
             Text("Panel kodunuz varsa yazın; sunucu adresi otomatik gelir. Kodunuz yoksa aşağıdan kendiniz seçin.",
                 color = Color.LightGray, fontSize = 14.sp)
