@@ -597,11 +597,10 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
 
 @Composable
 
-@Composable
 fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
     val ctx = LocalContext.current
     val mac = remember { DeviceIdentity.mac(ctx) }
-    val site = Prefs.branding(ctx).siteUrl
+    val site = Prefs.branding(ctx)?.siteUrl ?: ""
     remember(site) { ActivationQrPayload.setSite(site) }
     val qr = remember(mac, site) { activationQr(mac) }
     var mode by remember { mutableIntStateOf(0) } // 0 = seçim, 1 = QR, 2 = manuel
