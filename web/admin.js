@@ -229,17 +229,19 @@
     const sec = $("tab-panels");
     sec.innerHTML = "";
     sec.append(el("div", { class: "head" },
-      el("div", {}, el("h1", {}, "Paneller"), el("p", { class: "sub" }, "Xtream Codes sunucuları. Müşteri formunda ve kodlarda bu paneller seçilir.")),
+      el("div", {}, el("h1", {}, "Paneller"), el("p", { class: "sub" }, "Xtream sunucuları. Panel kodu verilen müşteri sitede sadece kullanıcı adı ve şifreyi yazar; sunucu adresi arka planda gelir.")),
       el("button", { class: "btn", style: "width:auto;padding:0 18px", onclick: () => panelModal(null) }, "+ Panel Ekle")));
     const wrap = el("div", { class: "table-wrap" });
     if (!panels.length) wrap.append(el("div", { class: "empty" }, "Henüz panel yok."));
     else {
-      const t = el("table", {}, el("thead", {}, el("tr", {}, ...["Ad", "Sunucu", "Durum", ""].map(h => el("th", {}, h)))));
+      const t = el("table", {}, el("thead", {}, el("tr", {}, ...["Ad", "Panel kodu", "Sunucu", "Cihaz", "Durum", ""].map(h => el("th", {}, h)))));
       const tb = el("tbody");
       panels.forEach(p => {
         tb.append(el("tr", {},
           el("td", { style: "font-weight:700" }, p.name),
+          el("td", {}, p.panel_code ? el("button", { class: "code-chip", title: "Kopyala", onclick: () => { navigator.clipboard.writeText(p.panel_code); toast(p.panel_code + " kopyalandı", "ok"); } }, p.panel_code) : el("span", { style: "color:var(--muted)" }, "—")),
           el("td", { class: "mono" }, p.server),
+          el("td", {}, el("b", {}, p.usedCount || 0)),
           el("td", {}, el("span", { style: p.active ? "color:var(--ok)" : "color:var(--muted)" }, p.active ? "Aktif" : "Kapalı")),
           el("td", { class: "r" },
             el("button", { class: "icon-btn", title: p.active ? "Kapat" : "Aç", onclick: async () => { await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ active: !p.active }) }); await refreshPanels(); renderPanels(); } }, p.active ? "⏸" : "▶"),
@@ -255,10 +257,12 @@
   function panelModal(p) {
     const name = el("input", { type: "text", value: p?.name || "", placeholder: "Panel 1" });
     const server = el("input", { type: "text", class: "mono", value: p?.server || "", placeholder: "http://sunucu-ip:8080" });
-    modal(p ? "Paneli Düzenle" : "Yeni Panel", [field("Panel adı", name), field("Sunucu adresi", server)], async () => {
+    const pcode = el("input", { type: "text", class: "mono", value: p?.panel_code || "", placeholder: "Örn. P1" });
+    modal(p ? "Paneli Düzenle" : "Yeni Panel", [field("Panel adı", name), field("Panel kodu (müşteriye verilir; sadece kullanıcı adı/şifre girer)", pcode), field("Sunucu adresi", server),
+      el("small", { style: "color:var(--muted)" }, "Sunucu adresini değiştirdiğinizde bu panele bağlı tüm cihazlar uygulama açılışında yeni adrese otomatik geçer.")], async () => {
       const r = p
-        ? await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ name: name.value, server: server.value }) })
-        : await api("/api/admin/panels", { method: "POST", body: JSON.stringify({ name: name.value, server: server.value }) });
+        ? await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ name: name.value, server: server.value, panelCode: pcode.value }) })
+        : await api("/api/admin/panels", { method: "POST", body: JSON.stringify({ name: name.value, server: server.value, panelCode: pcode.value || undefined }) });
       if (r.ok || r.id) { await refreshPanels(); renderPanels(); return true; }
       toast(r.message || "Kaydedilemedi", "err");
       return false;

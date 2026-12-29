@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS panels (
   server TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  panel_code TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -46,3 +47,6 @@ CREATE TABLE IF NOT EXISTS activations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_activations_code ON activations(code_id);
+
+-- 002: paneller için kısa panel kodu (müşteri sadece bu kodu + kullanıcı adı/şifre girer)
+-- Mevcut kurulumlarda: wrangler d1 execute croxtv --remote --file=./migrations/002_panel_code.sql

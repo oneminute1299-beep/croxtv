@@ -88,6 +88,16 @@
     if (r.type === "xtream") {
       $("user").value = r.username || "";
       $("pass").value = r.password || "";
+      if (r.needsLogin || r.username) {
+        $("panelPick").hidden = true;
+        $("panelFound").hidden = false;
+        $("panelFound").innerHTML = "";
+        const pb = document.createElement("b");
+        pb.className = "code";
+        pb.textContent = r.panel || "Panel";
+        $("panelFound").appendChild(pb);
+        $("panelFound").appendChild(document.createTextNode(" panel bağlandı · kullanıcı adı ve şifreyi girin."));
+      }
       if (r.panel && panels.length) {
         const p = panels.find(x => x.name === r.panel);
         if (p) {
@@ -108,6 +118,31 @@
     box.appendChild(document.createTextNode((r.label ? r.label + " · " : "") + "Giriş bilgileri aşağıya otomatik geldi."));
   });
 
+  // panel kodu → sunucu arka planda gelir, müşteri sadece kullanıcı adı/şifre yazar
+  $("checkPanel").addEventListener("click", async () => {
+    const pc = $("panelCode").value.trim();
+    if (!pc) return toast("Panel kodu girin", "err");
+    const btn = $("checkPanel");
+    btn.disabled = true;
+    const r = await api("/api/panel/" + encodeURIComponent(pc));
+    btn.disabled = false;
+    if (r.status !== "ok") return toast(r.message || "Panel kodu bulunamadı", "err");
+    setMode("xtream");
+    state.panelId = r.id;
+    state.panelCode = pc;
+    $("panelPick").hidden = true;
+    const box = $("panelFound");
+    box.hidden = false;
+    box.innerHTML = "";
+    const b = document.createElement("b");
+    b.className = "code";
+    b.textContent = r.name;
+    box.appendChild(b);
+    box.appendChild(document.createTextNode(" panel bağlandı · sadece kullanıcı adı ve şifreyi yazın."));
+    $("user").focus();
+  });
+  $("panelCode").addEventListener("input", () => { $("panelFound").hidden = true; state.panelCode = null; $("panelPick").hidden = false; });
+
   // gönder
   $("form").addEventListener("submit", async ev => {
     ev.preventDefault();
@@ -118,7 +153,7 @@
 
     const body = { mac, name };
     if (state.mode === "xtream") {
-      if (!state.panelId && !state.applied) return toast("Panel seçin", "err");
+      if (!state.panelId && !state.applied && !state.panelCode) return toast("Panel seçin veya panel kodu girin", "err");
       body.username = $("user").value.trim();
       body.password = $("pass").value;
       if (!body.username || !body.password) return toast("Kullanıcı adı ve şifre girin", "err");
@@ -151,6 +186,10 @@
     $("user").value = "";
     $("pass").value = "";
     $("url").value = "";
+    $("panelCode").value = "";
+    $("panelFound").hidden = true;
+    $("panelPick").hidden = false;
+    state.panelCode = null;
     $("mac").value = "";
     $("name").value = "";
     window.scrollTo({ top: 0, behavior: "smooth" });

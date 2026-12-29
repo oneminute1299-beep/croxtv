@@ -38,13 +38,22 @@
         </div>
         <div class="code-found" id="codeFound" hidden></div>
 
+        <div class="field">
+          <label for="panelCode">Panel kodun var mı? <span style="color:var(--muted);font-weight:500">(sadece kullanıcı adı ve şifreni yazman yeterli)</span></label>
+          <div class="with-btn">
+            <input id="panelCode" type="text" class="mono" placeholder="Örn. P1" autocomplete="off" />
+            <button type="button" class="btn cyan" id="checkPanel">Kontrol et</button>
+          </div>
+        </div>
+        <div class="code-found" id="panelFound" hidden></div>
+
         <div class="tabs">
           <button type="button" data-mode="xtream" class="on">Xtream Codes</button>
           <button type="button" data-mode="m3u">M3U / M3U8 Link</button>
         </div>
 
         <div id="xtreamBox">
-          <div class="field">
+          <div class="field" id="panelPick">
             <label>Panel</label>
             <div class="chips" id="panels"><small style="color:var(--muted)">Paneller yükleniyor…</small></div>
           </div>

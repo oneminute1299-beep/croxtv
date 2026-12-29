@@ -8,6 +8,7 @@
  *   GET  /api/code/:code
  *   POST /api/code/activate   { code, mac, name, username?, password? }
  *   GET  /api/panels
+ *   GET  /api/panel/:panelCode    → panel sunucusu (müşteri sadece kullanıcı adı/şifre girer)
  *   POST /api/activate        { mac, name, type, panelId, url?, username?, password?, expires? }
  *   POST /api/remove          { mac }
  *
@@ -187,6 +188,7 @@ export default {
 
     try {
       /* ---------- herkese açık ---------- */
+      let match: RegExpMatchArray | null = null;
       if (path === "/api/health") return json(env, { ok: true });
 
       if (path === "/api/branding") {
@@ -204,7 +206,15 @@ export default {
         return json(env, await all(env.DB.prepare("SELECT id, name FROM panels WHERE active = 1 ORDER BY sort_order, id")));
       }
 
-      let match = path.match(/^\/api\/device\/([^/]+)$/);
+      match = path.match(/^\/api\/panel\/([^/]+)$/);
+      if (match && m === "GET") {
+        const pc = decodeURIComponent(match[1]).trim();
+        const p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE panel_code = ? AND active = 1").bind(pc));
+        if (!p) return json(env, { status: "error", message: "Panel kodu bulunamadı." }, 404);
+        return json(env, { status: "ok", id: p.id, name: p.name, server: p.server });
+      }
+
+      match = path.match(/^\/api\/device\/([^/]+)$/);
       if (match && m === "GET") {
         const mac = normalizeMac(decodeURIComponent(match[1]));
         if (!mac) return json(env, { status: "error", message: "Geçersiz MAC adresi" }, 400);
@@ -321,12 +331,20 @@ export default {
         if (path === "/api/admin/check") return json(env, { ok: true });
 
         if (path === "/api/admin/panels") {
-          if (m === "GET") return json(env, await all(env.DB.prepare("SELECT * FROM panels ORDER BY sort_order, id")));
+          if (m === "GET") {
+            const rows = await all<Row>(env.DB.prepare("SELECT * FROM panels ORDER BY sort_order, id"));
+            const cnt = await all<Row>(env.DB.prepare("SELECT panel_id, COUNT(*) AS n FROM activations WHERE panel_id IS NOT NULL GROUP BY panel_id"));
+            const map = new Map(cnt.map(c => [c.panel_id, c.n]));
+            return json(env, rows.map(p => ({ ...p, usedCount: map.get(p.id) || 0 })));
+          }
           if (m === "POST") {
             const b = (await req.json()) as Row;
             if (!b.name || !/^https?:\/\//i.test(String(b.server || "")))
               return json(env, { status: "error", message: "Ad ve http(s):// sunucu adresi gerekli" }, 400);
-            const r = await env.DB.prepare("INSERT INTO panels (name, server) VALUES (?,?)").bind(b.name, String(b.server).replace(/\/+$/, "")).run();
+            const pc = b.panelCode ? String(b.panelCode).trim() : null;
+            if (pc && (await first(env.DB.prepare("SELECT id FROM panels WHERE panel_code = ?").bind(pc))))
+              return json(env, { status: "error", message: "Bu panel kodu başka panelde kullanılıyor" }, 400);
+            const r = await env.DB.prepare("INSERT INTO panels (name, server, panel_code) VALUES (?,?,?)").bind(b.name, String(b.server).replace(/\/+$/, ""), pc).run();
             return json(env, { ok: true, id: r.meta.last_row_id });
           }
         }
@@ -335,10 +353,15 @@ export default {
           const id = Number(match[1]);
           if (m === "PATCH") {
             const b = (await req.json()) as Row;
+            const pc = b.panelCode === undefined ? null : String(b.panelCode).trim() || null;
+            if (pc && (await first(env.DB.prepare("SELECT id FROM panels WHERE panel_code = ? AND id <> ?").bind(pc, id))))
+              return json(env, { status: "error", message: "Bu panel kodu başka panelde kullanılıyor" }, 400);
+            // Sunucu adresi değişirse, kullanan cihazlar uygulama açılışında yeni adresi otomatik alır.
             await env.DB
-              .prepare("UPDATE panels SET name=COALESCE(?,name), server=COALESCE(?,server), active=COALESCE(?,active), updated_at=? WHERE id=?")
-              .bind(b.name ?? null, b.server ? String(b.server).replace(/\/+$/, "") : null, b.active === undefined ? null : b.active ? 1 : 0, now(), id)
+              .prepare("UPDATE panels SET name=COALESCE(?,name), server=COALESCE(?,server), active=COALESCE(?,active), panel_code=COALESCE(?,panel_code), updated_at=? WHERE id=?")
+              .bind(b.name ?? null, b.server ? String(b.server).replace(/\/+$/, "") : null, b.active === undefined ? null : b.active ? 1 : 0, pc, now(), id)
               .run();
+            if (b.server) await env.DB.prepare("UPDATE activations SET server=?, updated_at=? WHERE panel_id=? AND code_id IS NULL").bind(String(b.server).replace(/\/+$/, ""), now(), id).run();
             return json(env, { ok: true });
           }
           if (m === "DELETE") {
