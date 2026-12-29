@@ -34,7 +34,9 @@ class MainActivity : ComponentActivity() {
                 var branding by remember { mutableStateOf(Branding()) }
                 LaunchedEffect(Unit) { branding = BrandingLoader.load(this@MainActivity) }
                 LaunchedEffect(activation) {
-                    activation?.takeIf { it.status == "active" }?.let { activatePlaylist(this@MainActivity, it) }
+                    activation?.takeIf { it.status == "active" }?.let { a ->
+                        if (Session.playlist == null || Session.playlist!!.server != a.server || Session.playlist!!.user != a.username) activatePlaylist(this@MainActivity, a)
+                    }
                 }
                 // Açılışta sunucudan güncel giriş bilgisi çekilir: panel URL'si, kod ya da M3U linki
                 // yönetim panelinden değişince cihaz bir sonraki açılışta yeni adrese otomatik geçer.
@@ -56,7 +58,8 @@ class MainActivity : ComponentActivity() {
                         clearAccount(this@MainActivity)
                         activation = null
                     }, onSwitch = { a ->
-                            LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1
+                            LiveCache.save()
+                            LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                             activatePlaylist(this@MainActivity, a); activation = a
                         })
                     }

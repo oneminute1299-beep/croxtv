@@ -401,6 +401,16 @@ object Session {
 
 /** TV kumandasıyla kanal değiştirmek için son açılan canlı kanal listesi. */
 object LiveCache {
+    /** Her hesap (panel) için ayrı liste önbelleği: hesaplar arası geçiş anında olur. */
+    private class Snap(val list: List<StreamItem>, val all: List<StreamItem>, val cats: List<Category>, val index: Int)
+    private val snaps = java.util.concurrent.ConcurrentHashMap<String, Snap>()
+    @Volatile var curKey: String = ""
+    fun keyOf(server: String, user: String) = server.trim().trimEnd('/').lowercase() + "|" + user
+    fun save() { if (curKey.isNotBlank() && all.isNotEmpty()) snaps[curKey] = Snap(list, all, cats, index) }
+    fun restore(server: String, user: String): Boolean {
+        val k = keyOf(server, user); val s = snaps[k] ?: return false
+        list = s.list; all = s.all; cats = s.cats; index = s.index; curKey = k; return true
+    }
     @Volatile var list: List<StreamItem> = emptyList()
     @Volatile var all: List<StreamItem> = emptyList()
     @Volatile var cats: List<Category> = emptyList()
