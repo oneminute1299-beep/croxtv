@@ -6,7 +6,7 @@ compatibility_date = "2024-11-01"
 [vars]
 ALLOW_ORIGIN = "*"
 APP_NAME = "CROX TV"
-SITE_URL = ""          # GitHub Pages adresin, örn: https://kullanici.github.io/croxtv
+SITE_URL = "https://oneminute1299-beep.github.io/croxtv"
 LOGO_PATH = "/img/logo.png"
 BACKGROUND_PATH = "/img/bg.jpg"
 
@@ -15,7 +15,7 @@ BACKGROUND_PATH = "/img/bg.jpg"
 [[d1_databases]]
 binding = "DB"
 database_name = "croxtv"
-database_id = "BURAYA_D1_DATABASE_ID"
+database_id = "a59dd0ba-bffb-435f-bd6f-2baf73cd6e42"
 
 # Yönetici şifresi ayrı gizli değer olarak saklanır:
 #   npx wrangler secret put ADMIN_TOKEN

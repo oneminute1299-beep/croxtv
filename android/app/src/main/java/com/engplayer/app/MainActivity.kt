@@ -34,6 +34,17 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(activation) {
                     activation?.takeIf { it.status == "active" }?.let { activatePlaylist(this@MainActivity, it) }
                 }
+                // Açılışta sunucudan güncel giriş bilgisi çekilir: panel URL'si, kod ya da M3U linki
+                // yönetim panelinden değişince cihaz bir sonraki açılışta yeni adrese otomatik geçer.
+                LaunchedEffect(Unit) {
+                    val current = activation ?: Prefs.activation(this@MainActivity) ?: return@LaunchedEffect
+                    if (current.status != "active") return@LaunchedEffect
+                    runCatching { ActivationApi.check(this@MainActivity, DeviceIdentity.mac(this@MainActivity)) }.onSuccess { fresh ->
+                        val changed = fresh.status != current.status || fresh.server != current.server ||
+                            fresh.url != current.url || fresh.username != current.username || fresh.password != current.password
+                        if (changed) { activatePlaylist(this@MainActivity, fresh); activation = fresh }
+                    }
+                }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
                     DashboardScreen(branding, activation!!, {
                         clearAccount(this@MainActivity)

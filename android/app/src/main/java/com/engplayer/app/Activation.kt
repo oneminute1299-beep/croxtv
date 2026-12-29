@@ -70,6 +70,21 @@ object ActivationApi {
     }
 }
 
+object PanelApi {
+    /** Panel kodu → sunucu adresi arka planda gelir; müşteri yalnızca kullanıcı adı ve şifre girer. */
+    suspend fun lookup(panelCode: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(panelCode.trim(), "UTF-8").replace("+", "%20")
+        val req = Request.Builder().url("${Net.base}/api/panel/$encoded").header("Accept", "application/json").build()
+        XtreamClient.http.newCall(req).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val o = runCatching { JSONObject(body) }.getOrNull()
+            if (!response.isSuccessful || o?.optString("status") != "ok")
+                throw Exception(o?.optString("message").orEmpty().ifBlank { "Panel kodu bulunamadı." })
+            Pair(o.optString("name"), o.optString("server"))
+        }
+    }
+}
+
 object CodeApi {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
