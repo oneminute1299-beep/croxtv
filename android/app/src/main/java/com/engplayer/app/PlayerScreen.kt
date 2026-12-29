@@ -70,6 +70,8 @@ class PlayerUi {
     var overlayFocus by mutableStateOf<StreamItem?>(null)
     var channelMenuFor by mutableStateOf<StreamItem?>(null)
     var curIndex by mutableStateOf(-1)
+    /** Listedeki seçim sırası; aynı numaralı kanal seçilse de yayının yenilenmesini sağlar. */
+    var curSeq by mutableIntStateOf(0)
     var channels: List<StreamItem> = emptyList()
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())

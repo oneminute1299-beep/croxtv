@@ -151,7 +151,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 val p = remember { Playlist(1, "", if (xtream) SourceType.XTREAM else SourceType.M3U, server, user, pass) }
                 // kanal değişince (CH+ / CH-) yayını ve EPG'yi yenile
-                LaunchedEffect(ui.curIndex) {
+                LaunchedEffect(ui.curIndex, ui.curSeq) {
                     val ch = ui.channels.getOrNull(ui.curIndex) ?: return@LaunchedEffect
                     extraTitle = ch.name; extraLogo = ch.icon; extraStream = ch.id
                     ui.curItem = ch.copy(url = ch.url.ifBlank { UrlBuilder.live(p, ch) })
@@ -193,7 +193,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
                     // listeden kanal seçilince liste kapanır, yalnız sol üstte kanal adı görünür
-                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i; ui.showControls = false; ui.infoOnly = false },
+                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i; ui.curSeq++; ui.showControls = false; ui.infoOnly = false },
                     onPickItem = { ch -> pickItem(ch) },
                     onExternal = { ch -> runCatching {
                         startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -267,7 +267,7 @@ class PlayerActivity : ComponentActivity() {
         var idx = LiveCache.list.indexOfFirst { it.id == ch.id }
         if (idx < 0) { LiveCache.list = LiveCache.list + ch; idx = LiveCache.list.size - 1 }
         ui.overlay = false; ui.infoOnly = true; ui.showControls = true
-        ui.channels = LiveCache.list; LiveCache.index = idx; ui.curIndex = idx
+        ui.channels = LiveCache.list; LiveCache.index = idx; ui.curIndex = idx; ui.curSeq++
     }
 
     /** Kontroller kapalıyken yan tuş: 5 sn sar, yalnız kısa gösterge çıkar. */
