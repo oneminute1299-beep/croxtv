@@ -73,7 +73,7 @@ private fun playExternal(ctx: Context, url: String, title: String) {
     }
 }
 
-private fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>? = null) {
+fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>? = null) {
     if (item.kind == StreamKind.LIVE) {
         LiveCache.list = list?.takeIf { it.isNotEmpty() } ?: listOf(item)
         LiveCache.index = LiveCache.list.indexOf(item).coerceAtLeast(0)
