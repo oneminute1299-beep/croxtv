@@ -102,6 +102,10 @@ fun PlayerScreen(
         player.playWhenReady = true
         if (resumeAt > 0) player.seekTo(resumeAt)
     }
+    var tracks by remember { mutableStateOf<Tracks?>(null) }
+    var playing by remember { mutableStateOf(true) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(Unit) { while (true) { tracks = player.currentTracks; playing = player.isPlaying; delay(800) } }
     LaunchedEffect(tracks, subSel) {
         val p = player.trackSelectionParameters.buildUpon()
         if (subSel == -2) {
@@ -122,10 +126,6 @@ fun PlayerScreen(
 
     var showSubMenu by remember { mutableStateOf(false) }
     var showTrackMenu by remember { mutableStateOf(false) }
-    var tracks by remember { mutableStateOf<Tracks?>(null) }
-    var playing by remember { mutableStateOf(true) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(Unit) { while (true) { tracks = player.currentTracks; playing = player.isPlaying; delay(800) } }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { pos = player.currentPosition; dur = player.duration.coerceAtLeast(0); delay(500) } }

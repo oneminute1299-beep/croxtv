@@ -259,7 +259,7 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
                     if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
                     if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["plot"].isNullOrBlank()) Text(info["plot"], fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 14.dp))
+                    if (!info["plot"].isNullOrBlank()) Text(info["plot"].orEmpty(), fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 14.dp))
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ActionButton("Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
@@ -358,7 +358,7 @@ private fun SplitCatalog(p: Playlist, kind: StreamKind, autoClose: (() -> Unit)?
             coroutineScope {
                 val cats = async { Repo.categories(p, kind) }
                 val all = async { kindItems(p, kind) }
-                categories = applyCatPrefs(androidx.compose.ui.platform.LocalContext.current, kind, cats.await()); items = all.await()
+                categories = applyCatPrefs(ctx, kind, cats.await()); items = all.await()
             }
         }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
         loading = false
