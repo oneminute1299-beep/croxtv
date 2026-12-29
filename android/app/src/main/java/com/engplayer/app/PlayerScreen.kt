@@ -204,44 +204,60 @@ fun PlayerScreen(
             }
         }
 
-        // sağdaki kanal listesi (kategoriler + kanallar)
+        // Kategoriler + kanallar katmanı (OK ile açılır)
         if (live && ui.channels.isNotEmpty() && ui.overlay) {
-            var pcat by remember { mutableStateOf("") }
+            // ilk açılışta oynayan kanalın kategorisi seçili gelir (MyDream: "Kategori: [x/y]")
+            var pcat by remember { mutableStateOf(ui.channels.getOrNull(ui.curIndex)?.categoryId ?: "") }
             val base = LiveCache.all.takeIf { it.isNotEmpty() } ?: ui.channels
-            val list = if (pcat.isBlank()) ui.channels else base.filter { it.categoryId == pcat }
-            val curName = ui.channels.getOrNull(ui.curIndex)?.name
+            val list = if (pcat.isBlank()) base else base.filter { it.categoryId == pcat }
+            val curId = ui.channels.getOrNull(ui.curIndex)?.id
+            val catName = LiveCache.cats.firstOrNull { it.id == pcat }?.name ?: "Tüm Kanallar"
             val state = rememberLazyListState()
-            LaunchedEffect(list, curName) { list.indexOfFirst { it.name == curName }.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
             val chReq = remember { FocusRequester() }
-            LaunchedEffect(pcat, ui.overlay) { runCatching { chReq.requestFocus() } }
-            LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = ui.channels.getOrNull(ui.curIndex)?.id ?: -1L }
+            LaunchedEffect(list.size) { list.indexOfFirst { it.id == curId }.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
+            LaunchedEffect(pcat) {
+                delay(60)
+                // kategori seçilince odak kanal listesinde, oynayan kanalın üstünde
+                runCatching { chReq.requestFocus() }
+            }
+            LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
             Row(Modifier.align(Alignment.TopStart).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (LiveCache.cats.isNotEmpty()) LazyColumn(Modifier.width(230.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
-                    itemsIndexed(LiveCache.cats, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
+                Column(Modifier.width(230.dp)) {
+                    Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
+                        itemsIndexed(LiveCache.cats, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
+                    }
                 }
-                LazyColumn(state = state, modifier = Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    itemsIndexed(list, key = { i, it -> "${it.id}-${i}" }) { i, ch ->
-                        val isCur = ch.id == ui.channels.getOrNull(ui.curIndex)?.id
-                        FocusCard({
-                            if (ui.overlayFor == ch.id && isCur) {
-                                // aynı kanala ikinci kez basınca: tam ekran
-                                ui.overlay = false; ui.showControls = false
-                            } else {
-                                // ilk basış: kanal hemen değişir, liste ekranda kalır
-                                LiveCache.list = list; LiveCache.index = i; onPickChannel(i); ui.overlayFor = ch.id
-                            }
-                        }, Modifier.fillMaxWidth(), if (i == 0) chReq else null, RoundedCornerShape(6.dp)) {
-                            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("%03d".format(i + 1), color = if (isCur) Color.White else Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
-                                Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp,
-                                    color = if (isCur) Cyan else Color.White)
+                Column(Modifier.width(400.dp)) {
+                    Text("Kanallar ($(list.size))  ·  $catName", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+                    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        itemsIndexed(list, key = { i, it -> "${pcat}-${it.id}-$i" }) { i, ch ->
+                            val isCur = ch.id == curId
+                            FocusCard({
+                                if (ui.overlayFor == ch.id && isCur) {
+                                    // aynı kanala ikinci kez basınca: tam ekran
+                                    ui.overlay = false; ui.showControls = false
+                                } else {
+                                    // ilk basış: kanal hemen değişir, liste ekranda kalır
+                                    LiveCache.list = list; LiveCache.index = i; onPickChannel(i); ui.overlayFor = ch.id
+                                }
+                            }, Modifier.fillMaxWidth(), if (i == 0) chReq else null, RoundedCornerShape(6.dp)) {
+                                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("%03d".format(i + 1), color = if (isCur) Color.White else Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                                    Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp,
+                                        color = if (isCur) Cyan else Color.White)
+                                }
                             }
                         }
                     }
                 }
             }
+            // kumandayı göster
+            Text("OK: izle / tekrar OK: tam ekran   ◄: kategoriler   CH+/CH-: kanal   Geri: kapat", color = Color.LightGray,
+                fontSize = 13.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 6.dp).background(Color(0x99000000)).padding(6.dp))
         }
 
         if (showSubMenu) MenuDialog("Altyazı") { close ->

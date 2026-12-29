@@ -138,7 +138,7 @@ class PlayerActivity : ComponentActivity() {
                     }.onSuccess { subtitles = it }
                 }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
-                    onPickChannel = { i -> ui.curIndex = i; LiveCache.index = i },
+                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i },
                     subtitleUrls = subtitles)
             }
         }
@@ -173,6 +173,7 @@ class PlayerActivity : ComponentActivity() {
         if (LiveCache.list.isEmpty()) return false
         // CH+ / CH- yalnızca kanalı atlar; kanal listesi (katman) açılmaz.
         ui.curIndex = LiveCache.step(step)
+        ui.channels = LiveCache.list
         LiveCache.index = ui.curIndex
         ui.overlay = false
         ui.showControls = true
