@@ -717,14 +717,14 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
         runCatching { first.requestFocus() }
     }
     val curEps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
-    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(14.dp).fillMaxWidth().fillMaxHeight(.94f)) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(color = BgDark, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp)) {
                 Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // SOL: poster + bilgi + özet (kaydırılabilir)
-                    Column(Modifier.width(420.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Column(Modifier.width(520.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
                             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
                         val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
