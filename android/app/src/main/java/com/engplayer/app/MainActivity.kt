@@ -232,7 +232,7 @@ class PlayerActivity : ComponentActivity() {
                         ui.channels = list; ui.curIndex = idx; LiveCache.index = idx; ui.curSeq++
                         ui.overlay = false; ui.infoOnly = true; ui.showControls = true
                     } else android.widget.Toast.makeText(this@PlayerActivity, "Bu listede $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
-                } }
+                }
                 return true
             }
         }
