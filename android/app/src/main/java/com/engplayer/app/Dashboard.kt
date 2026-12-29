@@ -107,7 +107,7 @@ enum class NavItem(val label: String) {
 /* ---------- ana ekran ---------- */
 
 @Composable
-fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit, onSwitch: (Activation) -> Unit = {}) {
+fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit, onSwitch: (Activation) -> Unit = {}, onAddAccount: () -> Unit = onLogout) {
     val ctx = LocalContext.current
     val playlist = remember { Session.playlist ?: Prefs.playlists(ctx).firstOrNull() }
     var nav by remember { mutableStateOf(NavItem.LIVE) }
@@ -205,7 +205,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.18", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.19", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -222,7 +222,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
                 NavItem.ACCOUNTS -> AccountsScreen(activation, onSwitch)
                 NavItem.HISTORY -> HistoryScreen(playlist)
-                NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding) }
+                NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding, onAddAccount) }
                 NavItem.EXIT -> Unit
             }
         }
@@ -817,7 +817,7 @@ fun HistoryScreen(p: Playlist) {
 /* ---------- ayarlar (şifresiz) ---------- */
 
 @Composable
-fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit, branding: Branding) {
+fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit, branding: Branding, onAddAccount: () -> Unit = onLogout) {
     val ctx = LocalContext.current
     var showCats by remember { mutableStateOf(false) }
     var bgPlay by remember { mutableStateOf(Prefs.backgroundPlay(ctx)) }
@@ -843,6 +843,9 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             ActionButton("Kategorileri düzenle", { showCats = !showCats }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
+            ActionButton("＋ Yeni Hesap / Panel Ekle (QR)", onAddAccount, Modifier.fillMaxWidth())
+            Text("QR'ı okutup yeni hesabı ekleyin; eklenen hesap Hesaplarım'da listelenir, mevcut hesaplarınız silinmez.",
+                color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
             Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Color.Gray, fontSize = 13.sp)

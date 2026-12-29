@@ -283,11 +283,11 @@ fun PlayerScreen(
             }
         }
 
-        // sağ hızlı panel: favoriler + son izlenen kanallar
+        // sağ hızlı panel: üstte yan yana "Son Kanallar | Favoriler" sekmeleri
         if (live && ui.quickPanel) {
-            // her açılışta güncel liste: son izlenen kanal en üstte
             var favs by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
             var recent by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+            var tab by remember { mutableStateOf(0) } // 0 = Son Kanallar, 1 = Favoriler
             LaunchedEffect(ui.quickPanel, ui.curIndex) {
                 if (ui.quickPanel) {
                     favs = Prefs.favItems(ctx).filter { it.kind == StreamKind.LIVE }
@@ -297,16 +297,39 @@ fun PlayerScreen(
                 }
             }
             val qpFirst = remember { FocusRequester() }
+            val tabReq = remember { FocusRequester() }
             LaunchedEffect(ui.quickPanel) { delay(60); runCatching { qpFirst.requestFocus() } }
-            Column(Modifier.align(Alignment.TopEnd).fillMaxHeight(0.9f).widthIn(max = 460.dp).fillMaxWidth(0.38f)
-                .background(Color(0xE6111317)).padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("★ Favoriler (${favs.size})", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
-                if (favs.isEmpty()) Text("Henüz favori kanal yok. Listede kanal üzerinde basılı tutun veya KIRMIZI/Y tuşuna basın.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
-                favs.forEachIndexed { i, ch -> QuickRow(ch, i == 0, qpFirst) { ui.quickPanel = false; onPickItem(ch) } }
+            val list = if (tab == 0) recent else favs
+            Column(Modifier.align(Alignment.TopEnd).fillMaxHeight(0.9f).fillMaxWidth(0.5f).widthIn(max = 680.dp)
+                .background(Color(0xE6111317)).padding(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FocusCard({ tab = 0 }, Modifier.weight(1f), tabReq, RoundedCornerShape(8.dp)) {
+                        Text("Son Kanallar (${recent.size})", color = if (tab == 0) Cyan else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                            maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp))
+                    }
+                    FocusCard({ tab = 1 }, Modifier.weight(1f), null, RoundedCornerShape(8.dp)) {
+                        Text("★ Favoriler (${favs.size})", color = if (tab == 1) Color(0xFFFFD54F) else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                            maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp))
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
-                Text("Son 10 Kanal", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
-                if (recent.isEmpty()) Text("Henüz kanal izlenmedi.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
-                recent.forEach { ch -> QuickRow(ch, false, null) { ui.quickPanel = false; onPickItem(ch) } }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (list.isEmpty()) item {
+                        Text(if (tab == 0) "Henüz kanal değiştirmediniz." else "Henüz favori kanal yok. Kanal listesinde kanal üzerinde basılı tutun, seçeneklerden ☆ Favoriye ekle seçin.",
+                            color = Color.Gray, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+                    }
+                    itemsIndexed(list, key = { i, c -> "qp-$tab-${c.id}-$i" }) { i, ch ->
+                        FocusCard({ ui.quickPanel = false; onPickItem(ch) }, Modifier.fillMaxWidth(), if (i == 0 && tab == 0) qpFirst else null, RoundedCornerShape(6.dp)) {
+                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (ch.icon.isNotBlank()) AsyncImage(model = ch.icon, contentDescription = null,
+                                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)))
+                                Spacer(Modifier.width(12.dp))
+                                Text(ch.name, color = Color.White, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -393,7 +416,7 @@ fun PlayerScreen(
         }
 
         ui.channelMenuFor?.let { ch ->
-            MenuDialog("Kanal: ${ch.name}", onClose = { ui.channelMenuFor = null }) { close ->
+            MenuDialog("Kanal: ${ch.name}", onClose = { ui.channelMenuFor = null }, swallowMs = 900) { close ->
                 ActionButton("▶  İzle", { close(); ui.overlay = false; ui.showControls = false })
                 ActionButton((if ("LIVE-${ch.id}" in Prefs.favIds(ctx)) "★  Favoriden çıkar" else "☆  Favoriye ekle"), {
                     Prefs.toggleFavItem(ctx, ch)
@@ -490,14 +513,16 @@ private fun embeddedTracks(tracks: Tracks?, type: Int): List<Pair<String, Tracks
     }
 
 @Composable
-private fun MenuDialog(title: String, onClose: () -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
+private fun MenuDialog(title: String, onClose: () -> Unit = {}, swallowMs: Long = 700, content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(true) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     if (!open) return
     val doClose: () -> Unit = { open = false; onClose() }
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    val swallow = Modifier.onKeyEvent { android.os.SystemClock.uptimeMillis() - openedAt < swallowMs }
     androidx.compose.ui.window.Dialog(onDismissRequest = doClose) {
-        androidx.compose.material3.Surface(color = BgDark, shape = RoundedCornerShape(18.dp)) {
+        androidx.compose.material3.Surface(color = BgDark, shape = RoundedCornerShape(18.dp), modifier = swallow) {
             Column(Modifier.padding(22.dp).widthIn(min = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Cyan)
                 content { doClose() }

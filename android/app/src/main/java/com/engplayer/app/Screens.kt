@@ -123,7 +123,9 @@ fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Uni
             runCatching { ActivationApi.check(ctx, mac) }.onSuccess {
                 state = it
                 error = ""
-                if (it.status == "active") {
+                // Cihaz zaten bir hesaba bağlıysa (ör. çıkış sonrası) otomatik geçme; butonla onayla.
+                // Hesaplarım'a eklemek için yine sunucudan gelen bilgiyi kaydet.
+                if (it.status == "active" && Prefs.accounts(ctx).isEmpty()) {
                     activatePlaylist(ctx, it)
                     onActive()
                     return@LaunchedEffect
@@ -501,7 +503,16 @@ private fun ActivationStatus(state: Activation, checking: Boolean, error: String
                 }
             }
             else -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val linked = Prefs.accounts(androidx.compose.ui.platform.LocalContext.current)
+                    .firstOrNull { it.status == "active" && it.server == state.server && it.username == state.username }
+                if (linked != null) {
+                    Text("Bu cihaz \"${linked.name.ifBlank { linked.username }}\" hesabına bağlı.", fontSize = 20.sp)
+                    ActionButton("Bu hesapla devam et", {
+                        activatePlaylist(androidx.compose.ui.platform.LocalContext.current, linked); onActive()
+                    }, modifier = Modifier.padding(top = 12.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Ya da aşağıdan / yukarıdaki QR ile yeni bir hesap ekleyin.", color = Color.LightGray, fontSize = 14.sp)
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Cyan)
                     Spacer(Modifier.width(12.dp))
                     Text("Aktivasyon bekleniyor...", fontSize = 21.sp)

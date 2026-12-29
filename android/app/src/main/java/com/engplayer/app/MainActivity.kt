@@ -52,7 +52,10 @@ class MainActivity : ComponentActivity() {
                         DashboardScreen(branding, activation!!, {
                             clearAccount(this@MainActivity)
                             activation = null
-                        }, { finishAffinity() }, onSwitch = { a ->
+                        }, { finishAffinity() }, onAddAccount = {
+                        clearAccount(this@MainActivity)
+                        activation = null
+                    }, onSwitch = { a ->
                             LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1
                             activatePlaylist(this@MainActivity, a); activation = a
                         })
