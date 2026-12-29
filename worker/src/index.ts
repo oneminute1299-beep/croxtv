@@ -262,7 +262,10 @@ export default {
       // Kendi liste ekleme (M3U/Xtream) ayarı: yönetici kapatabilir ya da şifre koyabilir
       if (path === "/api/site") {
         const sp = (await setting(env, "self_pass")) || "";
-        return json(env, { selfInstall: (await setting(env, "self_install")) !== "0", needPass: sp.length > 0 });
+        return json(env, { selfInstall: (await setting(env, "self_install")) !== "0", needPass: sp.length > 0,
+          contact: {
+            email: (await setting(env, "contact_email")) || "", phone: (await setting(env, "contact_phone")) || "",
+            whatsapp: (await setting(env, "contact_whats")) || "", message: (await setting(env, "contact_msg")) || "" } });
       }
       if (path === "/api/selfcheck" && m === "POST") {
         const b = (await req.json().catch(() => ({}))) as Row;
@@ -443,10 +446,16 @@ export default {
           }
         }
         if (path === "/api/admin/settings") {
-          if (m === "GET") return json(env, { selfInstall: (await setting(env, "self_install")) !== "0", selfPass: (await setting(env, "self_pass")) || "" });
+          if (m === "GET") return json(env, { selfInstall: (await setting(env, "self_install")) !== "0", selfPass: (await setting(env, "self_pass")) || "",
+            contactEmail: (await setting(env, "contact_email")) || "", contactPhone: (await setting(env, "contact_phone")) || "",
+            contactWhats: (await setting(env, "contact_whats")) || "", contactMsg: (await setting(env, "contact_msg")) || "" });
           const b = (await req.json().catch(() => ({}))) as Row;
           if (b.selfInstall !== undefined) await setSetting(env, "self_install", b.selfInstall ? "1" : "0");
           if (b.selfPass !== undefined) await setSetting(env, "self_pass", String(b.selfPass || "").trim());
+          if (b.contactEmail !== undefined) await setSetting(env, "contact_email", String(b.contactEmail || "").trim().slice(0, 120));
+          if (b.contactPhone !== undefined) await setSetting(env, "contact_phone", String(b.contactPhone || "").trim().slice(0, 40));
+          if (b.contactWhats !== undefined) await setSetting(env, "contact_whats", String(b.contactWhats || "").trim().slice(0, 40));
+          if (b.contactMsg !== undefined) await setSetting(env, "contact_msg", String(b.contactMsg || "").trim().slice(0, 300));
           return json(env, { ok: true });
         }
         if (path === "/api/admin/me") return json(env, { ok: true, email: (await setting(env, "admin_email")) || "", hasLogin: !!(await setting(env, "admin_password")) });

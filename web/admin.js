@@ -346,6 +346,22 @@
       } }, "Kaydet"));
     sec.append(box2);
     api("/api/admin/settings").then(st => { allow.checked = st.selfInstall !== false; spass.value = st.selfPass || ""; });
+
+    // iletişim bilgileri: müşterinin QR ile girdiği sayfanın altında görünür
+    const cMail = el("input", { type: "email", placeholder: "ornek@crox.tv" });
+    const cTel = el("input", { type: "tel", placeholder: "0555 000 00 00" });
+    const cWa = el("input", { type: "tel", placeholder: "905550000000" });
+    const cMsg = el("input", { type: "text", placeholder: "Örn: Teknik destek 7/24" });
+    const box3 = el("div", { class: "card", style: "max-width:460px;margin:20px 0 0" },
+      el("h3", { style: "margin:0 0 6px" }, "İletişim bilgileri"),
+      el("p", { class: "sub", style: "margin:0 0 12px" }, "Bu bilgiler müşterilerin QR / MAC ile liste eklediği sayfanın altında görünür. Boş bırakılan alan gösterilmez."),
+      field("E-posta", cMail), field("Telefon", cTel), field("WhatsApp numarası", cWa), field("Kısa mesaj", cMsg),
+      el("button", { class: "btn", onclick: async () => {
+        const r = await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify({ contactEmail: cMail.value, contactPhone: cTel.value, contactWhats: cWa.value, contactMsg: cMsg.value }) });
+        if (r.ok) toast("İletişim bilgileri kaydedildi", "ok"); else toast(r.message || "Kaydedilemedi", "err");
+      } }, "Kaydet"));
+    sec.append(box3);
+    api("/api/admin/settings").then(st => { cMail.value = st.contactEmail || ""; cTel.value = st.contactPhone || ""; cWa.value = st.contactWhats || ""; cMsg.value = st.contactMsg || ""; });
   }
 
   tryLogin();

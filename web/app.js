@@ -49,6 +49,15 @@
   api("/api/site").then(site => {
     if (site.selfInstall === false) { $("selfLock").hidden = false; $("formCard").querySelector("form").hidden = true; }
     if (site.needPass) $("selfPassBox").hidden = false;
+    // yöneticinin girdiği iletişim bilgileri
+    const ct = site.contact || {};
+    const digits = s => (s || "").replace(/[^0-9]/g, "");
+    let any = false;
+    if (ct.message) { $("contactMsg").textContent = ct.message; } else { $("contactMsg").remove(); }
+    if (ct.email) { const a = $("cMail"); a.href = "mailto:" + ct.email; a.textContent = "✉ " + ct.email; a.hidden = false; any = true; }
+    if (ct.phone) { const a = $("cTel"); a.href = "tel:" + (ct.phone.startsWith("+") ? "+" : "") + digits(ct.phone); a.textContent = "☎ " + ct.phone; a.hidden = false; any = true; }
+    if (digits(ct.whatsapp)) { const a = $("cWa"); a.href = "https://wa.me/" + digits(ct.whatsapp); a.textContent = "WhatsApp: " + ct.whatsapp; a.hidden = false; any = true; }
+    if (any || ct.message) $("contactBox").hidden = false;
   });
   // QR ile gelindiyse (MAC hazır) doğrudan liste eklemeye geç
   if (qs.get("mac")) { setMode("m3u"); setTimeout(() => $("url").focus(), 300); }
