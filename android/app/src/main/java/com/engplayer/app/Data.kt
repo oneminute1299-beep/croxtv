@@ -1,0 +1,333 @@
+package com.engplayer.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+enum class SourceType { XTREAM, M3U }
+enum class StreamKind(val api: String) { LIVE("live"), MOVIE("movie"), SERIES("series") }
+
+data class Playlist(
+    val id: Long,
+    val name: String,
+    val type: SourceType,
+    val server: String = "",
+    val username: String = "",
+    val password: String = "",
+    val m3uUrl: String = ""
+)
+
+data class Category(val id: String, val name: String)
+
+data class StreamItem(
+    val id: Long,
+    val name: String,
+    val icon: String = "",
+    val categoryId: String = "",
+    val ext: String = "",
+    val kind: StreamKind,
+    val url: String = "",
+    val rating: String = ""
+)
+
+data class Favorite(
+    val key: String,
+    val playlistId: Long,
+    val kind: StreamKind,
+    val item: StreamItem
+)
+
+data class Episode(val id: Long, val title: String, val season: Int, val ep: Int, val ext: String, val icon: String)
+data class Season(val number: Int, val episodes: List<Episode>)
+
+data class EpgEntry(val title: String, val description: String, val start: String, val end: String)
+
+data class Activation(
+    val status: String = "pending",
+    val name: String = "",
+    val type: String = "m3u",
+    val url: String = "",
+    val server: String = "",
+    val username: String = "",
+    val password: String = "",
+    val expires: String = "",
+    val panel: String = "",
+    val message: String = ""
+)
+
+data class Branding(
+    val appName: String = "CROX TV",
+    val logoUrl: String = "",
+    val backgroundUrl: String = "",
+    val server: String = "",
+    val m3uUrl: String = "",
+    val panelsJson: String = "[]"
+)
+
+data class BrandPanel(val name: String, val server: String)
+
+data class CodeDetails(
+    val status: String = "",
+    val code: String = "",
+    val label: String = "",
+    val type: String = "m3u",
+    val needsLogin: Boolean = false,
+    val panel: String = "",
+    val server: String = "",
+    val username: String = "",
+    val password: String = "",
+    val url: String = "",
+    val message: String = ""
+)
+
+fun CodeDetails.fromJson(text: String): CodeDetails {
+    val o = JSONObject(text)
+    return CodeDetails(
+        status = o.optString("status", "error"),
+        code = o.optString("code"),
+        label = o.optString("label"),
+        type = o.optString("type", "m3u"),
+        needsLogin = o.optBoolean("needsLogin", false),
+        panel = o.optString("panel"),
+        server = o.optString("server"),
+        username = o.optString("username"),
+        password = o.optString("password"),
+        url = o.optString("url", o.optString("m3uUrl", o.optString("m3u_url", ""))),
+        message = o.optString("message")
+    )
+}
+
+fun Branding.panelList(): List<BrandPanel> {
+    fun parseArray(array: JSONArray): List<BrandPanel> {
+        val result = mutableListOf<BrandPanel>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val server = o.optString("server").trim()
+            if (server.isNotBlank()) result += BrandPanel(o.optString("name", server), server)
+        }
+        return result
+    }
+    return runCatching {
+        val value = JSONTokener(panelsJson).nextValue()
+        when (value) {
+            is JSONArray -> parseArray(value)
+            is JSONObject -> {
+                val list = value.optJSONArray("list") ?: value.optJSONArray("panels") ?: value.optJSONArray("items")
+                if (list != null) parseArray(list) else {
+                    val result = mutableListOf<BrandPanel>()
+                    for (key in value.keys()) {
+                        val server = value.optString(key).trim()
+                        if (server.isNotBlank() && server.startsWith("http")) result += BrandPanel(key, server)
+                    }
+                    result
+                }
+            }
+            else -> emptyList()
+        }
+    }.getOrDefault(emptyList())
+}
+
+object CroxBrand {
+    private val legacyNames = listOf("MYDRE" + "ATV", "MYDREAM" + "TV", "ENG" + "PRIME", "ENG" + "PLAYER")
+
+    fun appName(value: String?): String {
+        val name = value?.trim().orEmpty()
+        return if (name.isBlank() || legacyNames.any { name.equals(it, ignoreCase = true) }) "CROX TV" else name
+    }
+
+    fun assetUrl(value: String?): String {
+        val url = value?.trim().orEmpty()
+        return when {
+            url.isBlank() || url.startsWith("<") -> ""
+            url.startsWith("//") -> "https:$url"
+            url.startsWith("/") -> Net.base + url
+            else -> url
+        }
+    }
+}
+
+fun brandingFromJson(text: String): Branding {
+    val o = JSONObject(text)
+    return Branding(
+        appName = CroxBrand.appName(o.optString("app_name")),
+        logoUrl = CroxBrand.assetUrl(o.optString("logo_url")),
+        backgroundUrl = CroxBrand.assetUrl(o.optString("background_url")),
+        server = o.optString("server"),
+        m3uUrl = o.optString("m3u_url"),
+        panelsJson = o.opt("panels")?.toString() ?: "[]"
+    )
+}
+
+object Prefs {
+    private fun p(ctx: Context): android.content.SharedPreferences {
+        val prefs = ctx.getSharedPreferences("crox_tv", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("prefs_migrated", false)) {
+            val legacy = ctx.getSharedPreferences("eng" + "player", Context.MODE_PRIVATE)
+            prefs.edit().also { editor ->
+                legacy.all.forEach { (key, value) ->
+                    if (value is String) editor.putString(key, value)
+                    else if (value is Long) editor.putLong(key, value)
+                    else if (value is Int) editor.putInt(key, value)
+                    else if (value is Boolean) editor.putBoolean(key, value)
+                    else if (value is Float) editor.putFloat(key, value)
+                    else if (value is Set<*>) editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
+                editor.putBoolean("prefs_migrated", true).apply()
+            }
+        }
+        return prefs
+    }
+
+    fun activationFromJson(text: String): Activation {
+        val o = JSONObject(text)
+        val expiresValue = o.opt("expires")?.toString() ?: ""
+        val account = o.optJSONObject("user_info") ?: o.optJSONObject("account") ?: o
+        return Activation(
+            status = o.optString("status", account.optString("status", "pending")),
+            name = account.optString("name", account.optString("username", "")),
+            type = o.optString("type", account.optString("type", "m3u")),
+            url = o.optString("url", account.optString("m3uUrl", account.optString("m3u_url", ""))),
+            server = o.optString("server", account.optString("server", account.optString("xtream_url", ""))),
+            username = o.optString("username", account.optString("xtream_username", "")),
+            password = o.optString("password", account.optString("xtream_password", "")),
+            expires = expiresValue,
+            panel = o.optString("panel", account.optString("panel", "")),
+            message = o.optString("message", account.optString("message", ""))
+        )
+    }
+
+    fun activation(ctx: Context): Activation? = p(ctx).getString("activation", null)?.let {
+        runCatching { activationFromJson(it) }.getOrNull()
+    }
+    fun setActivation(ctx: Context, activation: Activation) {
+        val o = JSONObject().put("status", activation.status).put("name", activation.name)
+            .put("type", activation.type).put("url", activation.url).put("server", activation.server)
+            .put("username", activation.username).put("password", activation.password)
+            .put("expires", activation.expires).put("panel", activation.panel).put("message", activation.message)
+        p(ctx).edit().putString("activation", o.toString()).apply()
+    }
+    fun clearActivation(ctx: Context) = p(ctx).edit().remove("activation").apply()
+    fun deviceMac(ctx: Context): String? = p(ctx).getString("device_mac", null)
+    fun setDeviceMac(ctx: Context, mac: String) = p(ctx).edit().putString("device_mac", mac).apply()
+    fun pin(ctx: Context): String = p(ctx).getString("pin", "8876") ?: "8876"
+    fun setPin(ctx: Context, pin: String) = p(ctx).edit().putString("pin", pin).apply()
+
+    fun playlists(ctx: Context): MutableList<Playlist> {
+        val arr = JSONArray(p(ctx).getString("playlists", "[]"))
+        val list = mutableListOf<Playlist>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(
+                Playlist(
+                    id = o.getLong("id"),
+                    name = o.optString("name"),
+                    type = if (o.optString("type") == "M3U") SourceType.M3U else SourceType.XTREAM,
+                    server = o.optString("server"),
+                    username = o.optString("username"),
+                    password = o.optString("password"),
+                    m3uUrl = o.optString("m3uUrl")
+                )
+            )
+        }
+        return list
+    }
+
+    fun savePlaylists(ctx: Context, list: List<Playlist>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(
+                JSONObject().put("id", it.id).put("name", it.name).put("type", it.type.name)
+                    .put("server", it.server).put("username", it.username)
+                    .put("password", it.password).put("m3uUrl", it.m3uUrl)
+            )
+        }
+        p(ctx).edit().putString("playlists", arr.toString()).apply()
+    }
+
+    fun currentId(ctx: Context): Long = p(ctx).getLong("current", -1L)
+    fun setCurrentId(ctx: Context, id: Long) = p(ctx).edit().putLong("current", id).apply()
+
+    fun favorites(ctx: Context): MutableList<Favorite> {
+        val arr = JSONArray(p(ctx).getString("favorites", "[]"))
+        val list = mutableListOf<Favorite>()
+        for (i in 0 until arr.length()) {
+            try {
+                val o = arr.getJSONObject(i)
+                val it = o.getJSONObject("item")
+                val kind = StreamKind.valueOf(it.getString("kind"))
+                list.add(
+                    Favorite(
+                        key = o.getString("key"),
+                        playlistId = o.getLong("playlistId"),
+                        kind = kind,
+                        item = StreamItem(
+                            id = it.getLong("id"), name = it.getString("name"), icon = it.optString("icon"),
+                            categoryId = it.optString("categoryId"), ext = it.optString("ext"),
+                            kind = kind, url = it.optString("url"), rating = it.optString("rating")
+                        )
+                    )
+                )
+            } catch (_: Exception) {
+            }
+        }
+        return list
+    }
+
+    fun saveFavorites(ctx: Context, list: List<Favorite>) {
+        val arr = JSONArray()
+        list.forEach { f ->
+            arr.put(
+                JSONObject().put("key", f.key).put("playlistId", f.playlistId)
+                    .put("item", JSONObject().put("id", f.item.id).put("name", f.item.name)
+                        .put("icon", f.item.icon).put("categoryId", f.item.categoryId)
+                        .put("ext", f.item.ext).put("kind", f.item.kind.name)
+                        .put("url", f.item.url).put("rating", f.item.rating))
+            )
+        }
+        p(ctx).edit().putString("favorites", arr.toString()).apply()
+    }
+
+    fun branding(ctx: Context): Branding? {
+        val s = p(ctx).getString("branding", null) ?: return null
+        return try {
+            brandingFromJson(s)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun lastPanel(ctx: Context): String = p(ctx).getString("lastPanel", "") ?: ""
+    fun setLastPanel(ctx: Context, s: String) = p(ctx).edit().putString("lastPanel", s).apply()
+
+    fun setBranding(ctx: Context, branding: Branding) {
+        val json = JSONObject().put("app_name", CroxBrand.appName(branding.appName))
+            .put("logo_url", CroxBrand.assetUrl(branding.logoUrl))
+            .put("background_url", CroxBrand.assetUrl(branding.backgroundUrl))
+            .put("server", branding.server).put("m3u_url", branding.m3uUrl)
+            .put("panels", JSONTokener(branding.panelsJson).nextValue()).toString()
+        p(ctx).edit().putString("branding", json).apply()
+    }
+}
+
+/** Oturum bilgisini etkin liste */
+object Session {
+    @Volatile var playlist: Playlist? = null
+}
+
+object UrlBuilder {
+    fun clean(server: String) = server.trim().trimEnd('/').let {
+        if (!it.startsWith("http")) "http://$it" else it
+    }
+
+    private fun credential(value: String) = java.net.URLEncoder.encode(value, "UTF-8")
+
+    fun live(p: Playlist, s: StreamItem) =
+        "${clean(p.server)}/live/${credential(p.username)}/${credential(p.password)}/${s.id}.${s.ext.ifBlank { "m3u8" }}"
+
+    fun movie(p: Playlist, s: StreamItem) =
+        "${clean(p.server)}/movie/${credential(p.username)}/${credential(p.password)}/${s.id}.${s.ext.ifBlank { "mp4" }}"
+
+    fun series(p: Playlist, ep: Episode) =
+        "${clean(p.server)}/series/${credential(p.username)}/${credential(p.password)}/${ep.id}.${ep.ext.ifBlank { "mp4" }}"
+}

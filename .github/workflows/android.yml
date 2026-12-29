@@ -1,0 +1,45 @@
+name: Build APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" >/dev/null
+      - name: Keystore
+        run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > engplayer.keystore
+      - name: API adresi
+        run: echo "${{ vars.API_BASE }}" > api_base.txt
+      - name: Build
+        env:
+          KEYSTORE: ${{ github.workspace }}/android/engplayer.keystore
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Adlandır
+        run: cp app/build/outputs/apk/release/app-release.apk CROXTV.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CROXTV-apk
+          path: android/CROXTV.apk
+      - name: Release'e ekle (tag ile)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: android/CROXTV.apk

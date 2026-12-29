@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CROX TV · Aktivasyon</title>
+  <meta name="description" content="CROX TV cihaz aktivasyonu: kod, M3U/M3U8 linki veya Xtream Codes bilgisiyle televizyonunuzu aktive edin." />
+  <link rel="icon" href="img/icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="wrap">
+  <div class="inner">
+    <section class="brand">
+      <img src="img/logo.png" alt="CROX TV" />
+      <h1>Giriş yap, <span>hemen izlemeye başla.</span></h1>
+      <p class="lead">Televizyonunda yazan MAC adresini yaz. Kodun varsa gir; ya da M3U linkini / Xtream kullanıcı adı ve şifreni kendin yaz. Uygulama kendiliğinden açılır.</p>
+      <ol class="steps">
+        <li><span class="dot">1</span><div><b>Uygulamayı aç</b><small>Ekranda MAC adresi görünür.</small></div></li>
+        <li><span class="dot">2</span><div><b>Kodu veya giriş bilgilerini yaz</b><small>Kod girersen kullanıcı adı ve şifre otomatik gelir.</small></div></li>
+        <li><span class="dot">3</span><div><b>Giriş Yap</b><small>Uygulama otomatik olarak kendini yükler.</small></div></li>
+      </ol>
+    </section>
+
+    <section class="card" id="formCard">
+      <form id="form" novalidate>
+        <h2>Giriş</h2>
+
+        <div class="field">
+          <label for="code">Kodun var mı? <span style="color:var(--muted);font-weight:500">(opsiyonel)</span></label>
+          <div class="with-btn">
+            <input id="code" type="text" class="mono" placeholder="Örn. 1122" autocomplete="off" />
+            <button type="button" class="btn cyan" id="checkCode">Kontrol et</button>
+          </div>
+        </div>
+        <div class="code-found" id="codeFound" hidden></div>
+
+        <div class="tabs">
+          <button type="button" data-mode="xtream" class="on">Xtream Codes</button>
+          <button type="button" data-mode="m3u">M3U / M3U8 Link</button>
+        </div>
+
+        <div id="xtreamBox">
+          <div class="field">
+            <label>Panel</label>
+            <div class="chips" id="panels"><small style="color:var(--muted)">Paneller yükleniyor…</small></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="user">Kullanıcı adı</label><input id="user" type="text" autocomplete="off" /></div>
+            <div class="field"><label for="pass">Şifre</label><input id="pass" type="password" autocomplete="off" /></div>
+          </div>
+        </div>
+
+        <div id="m3uBox" hidden>
+          <div class="field">
+            <label for="url">Playlist URL (M3U / M3U8)</label>
+            <input id="url" type="text" placeholder="http://sunucu:8080/get.php?username=...&amp;password=...&amp;type=m3u_plus" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="mac">MAC Adresi</label>
+          <input id="mac" type="text" class="mono" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" inputmode="text" />
+        </div>
+        <div class="field">
+          <label for="name">Ad Soyad</label>
+          <input id="name" type="text" placeholder="Müşteri adı" autocomplete="off" />
+        </div>
+
+        <button type="submit" class="btn" id="submit">Giriş Yap</button>
+      </form>
+
+      <div id="success" class="success" hidden>
+        <div class="ic">✔</div>
+        <h2>Giriş yapıldı</h2>
+        <p><code id="doneMac"></code> cihazı aktive edildi.<br />Uygulama açık değilse kapatıp yeniden açın.</p>
+        <button class="btn ghost" id="again">Başka cihaz yükle</button>
+      </div>
+
+      <div class="sep"></div>
+      <div class="sep-title">Cihaz kaydını sil</div>
+      <div class="with-btn">
+        <input id="delMac" type="text" class="mono" placeholder="MAC adresi" autocomplete="off" />
+        <button type="button" class="btn warn sm" id="del">Sil</button>
+      </div>
+    </section>
+  </div>
+  <footer>CROX TV · <a href="admin.html">Yönetim</a></footer>
+</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

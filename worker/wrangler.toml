@@ -1,0 +1,21 @@
+name = "croxtv-api"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# CORS: hangi sitelerden erişilebilsin ("*" = her yer)
+[vars]
+ALLOW_ORIGIN = "*"
+APP_NAME = "CROX TV"
+SITE_URL = ""          # GitHub Pages adresin, örn: https://kullanici.github.io/croxtv
+LOGO_PATH = "/img/logo.png"
+BACKGROUND_PATH = "/img/bg.jpg"
+
+# D1 veritabanı bağlantısı. `npx wrangler d1 create croxtv` çıktısındaki
+# database_id değerini buraya yaz.
+[[d1_databases]]
+binding = "DB"
+database_name = "croxtv"
+database_id = "BURAYA_D1_DATABASE_ID"
+
+# Yönetici şifresi ayrı gizli değer olarak saklanır:
+#   npx wrangler secret put ADMIN_TOKEN

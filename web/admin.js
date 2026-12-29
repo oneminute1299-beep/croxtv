@@ -1,0 +1,269 @@
+/* CROX TV · yönetim paneli (framework'süz) */
+(function () {
+  const API = (window.CROX_API || "").replace(/\/+$/, "");
+  const $ = id => document.getElementById(id);
+  let TOKEN = localStorage.getItem("crox_admin") || "";
+  let panels = [];
+
+  function toast(msg, kind) {
+    const t = document.createElement("div");
+    t.className = "toast " + (kind || "");
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3600);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+      ...opts,
+      headers: { "Content-Type": "application/json", "X-Admin-Token": TOKEN, ...(opts.headers || {}) },
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (res.status === 401) throw new Error("Yetkisiz: yönetici şifresi hatalı");
+    if (res.status === 404 && path.startsWith("/api/admin/") === false) return data;
+    return data;
+  }
+
+  const el = (tag, attrs = {}, ...children) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") e.className = v;
+      else if (k === "onclick") e.onclick = v;
+      else if (k.startsWith("data-")) e.setAttribute(k, v);
+      else if (k in e) e[k] = v;
+      else e.setAttribute(k, v);
+    }
+    for (const c of children.flat()) if (c !== null && c !== undefined) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return e;
+  };
+
+  /* ---------- giriş ---------- */
+  async function tryLogin() {
+    if (!TOKEN) return showLogin();
+    try {
+      const r = await fetch(API + "/api/admin/check", { headers: { "X-Admin-Token": TOKEN } });
+      if (!r.ok) return showLogin();
+      $("login").hidden = true;
+      $("app").hidden = false;
+      refreshPanels().then(() => switchTab("devices"));
+    } catch (e) {
+      showLogin();
+    }
+  }
+  function showLogin() {
+    $("app").hidden = true;
+    $("login").hidden = false;
+  }
+  $("loginBtn").onclick = async () => {
+    TOKEN = $("token").value;
+    try {
+      const r = await fetch(API + "/api/admin/check", { headers: { "X-Admin-Token": TOKEN } });
+      if (!r.ok) return toast("Şifre hatalı", "err");
+      localStorage.setItem("crox_admin", TOKEN);
+      tryLogin();
+    } catch (e) {
+      toast("Sunucuya ulaşılamadı", "err");
+    }
+  };
+  $("token").addEventListener("keydown", e => e.key === "Enter" && $("loginBtn").click());
+  $("logout").onclick = () => { localStorage.removeItem("crox_admin"); TOKEN = ""; showLogin(); };
+
+  document.querySelectorAll(".nav button").forEach(b => (b.onclick = () => switchTab(b.dataset.tab)));
+  function switchTab(tab) {
+    document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    ["devices", "codes", "panels"].forEach(t => ($("tab-" + t).hidden = t !== tab));
+    if (tab === "devices") renderDevices();
+    if (tab === "codes") renderCodes();
+    if (tab === "panels") renderPanels();
+  }
+
+  async function refreshPanels() {
+    panels = (await api("/api/admin/panels")) || [];
+  }
+  const panelName = id => (panels.find(p => p.id === id) || {}).name || "—";
+  const fmt = d => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
+
+  /* ---------- modal ---------- */
+  function modal(title, bodyNodes, onSave, saveLabel) {
+    const root = $("modalRoot");
+    root.innerHTML = "";
+    const close = () => (root.innerHTML = "");
+    const box = el("div", { class: "modal" }, el("h3", {}, title), ...bodyNodes,
+      el("div", { class: "actions" },
+        el("button", { class: "btn ghost", onclick: close }, "İptal"),
+        onSave ? el("button", { class: "btn", onclick: async () => { const ok = await onSave(); if (ok !== false) close(); } }, saveLabel || "Kaydet") : null));
+    root.append(el("div", { class: "modal-bg", onclick: e => e.target.classList.contains("modal-bg") && close() }, box));
+  }
+
+  function field(label, input) {
+    return el("div", { class: "field" }, el("label", {}, label), input);
+  }
+
+  /* ---------- cihazlar ---------- */
+  async function renderDevices() {
+    const sec = $("tab-devices");
+    sec.innerHTML = "";
+    sec.append(el("div", { class: "head" },
+      el("div", {}, el("h1", {}, "Cihazlar"), el("p", { class: "sub" }, "Müşteri siteden gönderdiğinde uygulama kaydı otomatik alır.")),
+      el("button", { class: "btn ghost sm", style: "width:auto;padding:0 14px;height:38px", onclick: renderDevices }, "⟳ Yenile")));
+    const list = (await api("/api/admin/activations")) || [];
+    const wrap = el("div", { class: "table-wrap" });
+    if (!list.length) wrap.append(el("div", { class: "empty" }, "Henüz aktivasyon yok."));
+    else {
+      const t = el("table", {}, el("thead", {}, el("tr", {}, ...["MAC", "Müşteri", "Tip", "Panel / Link", "Kullanıcı", "Kod", "Bitiş", "Son bağlantı", "Durum", ""].map(h => el("th", {}, h)))));
+      const tb = el("tbody");
+      const codeById = {};
+      list.forEach(a => {
+        const tag = el("span", { class: "tag " + a.effectiveStatus }, { active: "Aktif", suspended: "Askıda", expired: "Süresi doldu" }[a.effectiveStatus]);
+        tb.append(el("tr", {},
+          el("td", { class: "mono" }, a.mac),
+          el("td", {}, a.customer_name || "—"),
+          el("td", {}, a.type === "xtream" ? "Xtream" : "M3U"),
+          el("td", { class: "mono trunc", title: a.type === "m3u" ? a.url || "" : "" }, a.type === "xtream" ? panelName(a.panel_id) : a.url || "—"),
+          el("td", { class: "mono" }, a.username || "—"),
+          el("td", { class: "mono" }, (a.note || "").replace(/^Kod: (\S+).*/, "$1") || "—"),
+          el("td", {}, a.expires_at || "Sınırsız"),
+          el("td", {}, fmt(a.last_seen_at)),
+          el("td", {}, tag),
+          el("td", { class: "r" },
+            a.status === "active"
+              ? el("button", { class: "icon-btn", title: "Askıya al", onclick: async () => { await api("/api/admin/activations/" + a.id, { method: "PATCH", body: JSON.stringify({ status: "suspended" }) }); renderDevices(); } }, "⏸")
+              : el("button", { class: "icon-btn", title: "Aktifleştir", onclick: async () => { await api("/api/admin/activations/" + a.id, { method: "PATCH", body: JSON.stringify({ status: "active" }) }); renderDevices(); } }, "▶"),
+            el("button", { class: "icon-btn", title: "Bitiş tarihi", onclick: () => editExpiry(a) }, "✎"),
+            el("button", { class: "icon-btn", title: "Sil", style: "color:var(--red)", onclick: async () => { if (confirm(a.mac + " kaydı silinsin mi?")) { await api("/api/admin/activations/" + a.id, { method: "DELETE" }); renderDevices(); } } }, "🗑"))));
+      });
+      t.append(tb);
+      wrap.append(t);
+    }
+    sec.append(wrap);
+    void codeById;
+  }
+
+  function editExpiry(a) {
+    const inp = el("input", { type: "date", value: a.expires_at || "" });
+    modal("Bitiş tarihi · " + a.mac, [field("Abonelik bitiş tarihi (boş = sınırsız)", inp)], async () => {
+      const r = await api("/api/admin/activations/" + a.id, { method: "PATCH", body: JSON.stringify({ expires: inp.value }) });
+      renderDevices();
+      return r.ok ? true : false;
+    });
+  }
+
+  /* ---------- kodlar ---------- */
+  async function renderCodes() {
+    const sec = $("tab-codes");
+    sec.innerHTML = "";
+    sec.append(el("div", { class: "head" },
+      el("div", {}, el("h1", {}, "Kodlar"),
+        el("p", { class: "sub" }, "Bir koda panel + kullanıcı adı + şifre ya da M3U linki bağla. Müşteri kodu girince bilgiler otomatik gelir; koddaki değişiklik kullanan cihazlara yansır.")),
+      el("button", { class: "btn", style: "width:auto;padding:0 18px", onclick: () => codeModal(null) }, "+ Kod Oluştur")));
+    const list = (await api("/api/admin/codes")) || [];
+    const wrap = el("div", { class: "table-wrap" });
+    if (!list.length) wrap.append(el("div", { class: "empty" }, 'Henüz kod yok. "Kod Oluştur" ile başlayın (ör. 1122).'));
+    else {
+      const t = el("table", {}, el("thead", {}, el("tr", {}, ...["Kod", "Açıklama", "Tip", "Panel / Link", "Kullanıcı", "Cihaz", "Durum", ""].map(h => el("th", {}, h)))));
+      const tb = el("tbody");
+      list.forEach(c => {
+        tb.append(el("tr", {},
+          el("td", {}, el("button", { class: "code-chip", title: "Kopyala", onclick: () => { navigator.clipboard.writeText(c.code); toast(c.code + " kopyalandı", "ok"); } }, c.code)),
+          el("td", {}, c.label || "—"),
+          el("td", {}, c.type === "xtream" ? "Xtream" : "M3U"),
+          el("td", { class: "mono trunc", title: c.type === "m3u" ? c.url || "" : "" }, c.type === "xtream" ? panelName(c.panel_id) : c.url || "—"),
+          el("td", { class: "mono" }, c.type === "xtream" ? c.username || "—" : "—"),
+          el("td", {}, c.usedCount),
+          el("td", {}, el("span", { style: c.active ? "color:var(--ok)" : "color:var(--muted)" }, c.active ? "Açık" : "Kapalı")),
+          el("td", { class: "r" },
+            el("button", { class: "icon-btn", title: c.active ? "Kapat" : "Aç", onclick: async () => { await api("/api/admin/codes/" + c.id, { method: "PATCH", body: JSON.stringify({ active: !c.active }) }); renderCodes(); } }, c.active ? "⏸" : "▶"),
+            el("button", { class: "icon-btn", title: "Düzenle", onclick: () => codeModal(c) }, "✎"),
+            el("button", { class: "icon-btn", title: "Sil", style: "color:var(--red)", onclick: async () => { if (confirm(c.code + " kodu silinsin mi? Kullanan cihazların listesi kapanır.")) { await api("/api/admin/codes/" + c.id, { method: "DELETE" }); renderCodes(); } } }, "🗑"))));
+      });
+      t.append(tb);
+      wrap.append(t);
+    }
+    sec.append(wrap);
+  }
+
+  function codeModal(c) {
+    const editing = !!c;
+    let type = editing ? c.type : "xtream";
+    let panelId = editing ? c.panel_id : panels[0]?.id || null;
+    const label = el("input", { type: "text", value: editing ? c.label || "" : "", placeholder: "Ahmet Bey · 1 ay" });
+    const codeIn = el("input", { type: "text", class: "mono", placeholder: "1122 (boş = otomatik)" });
+    const url = el("input", { type: "text", class: "mono", value: editing ? c.url || "" : "", placeholder: "https://.../liste.m3u" });
+    const user = el("input", { type: "text", value: editing ? c.username || "" : "", autocomplete: "off" });
+    const pass = el("input", { type: "password", value: "", placeholder: editing ? "Değişmeyecekse boş bırak" : "", autocomplete: "off" });
+    const urlBox = el("div", { hidden: !(editing ? c.type === "m3u" : false) }, field("M3U / M3U8 linki", url));
+    const chips = el("div", { class: "chips" });
+    panels.forEach(p => {
+      const b = el("button", { type: "button", class: p.id === panelId ? "on" : "", onclick: () => { panelId = p.id; chips.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); } }, p.name);
+      chips.append(b);
+    });
+    if (!panels.length) chips.append(el("small", { style: "color:var(--warn)" }, 'Önce "Paneller" sekmesinden panel ekleyin.'));
+    const xtBox = el("div", { hidden: type !== "xtream" }, field("Panel", chips), el("div", { class: "row" }, field("Kullanıcı adı", user), field("Şifre", pass)));
+    const tabs = el("div", { class: "tabs" });
+    if (!editing) {
+      [["xtream", "Xtream Codes"], ["m3u", "M3U Link"]].forEach(([m, l]) => {
+        const b = el("button", { type: "button", class: type === m ? "on" : "", onclick: () => { type = m; tabs.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); xtBox.hidden = m !== "xtream"; urlBox.hidden = m !== "m3u"; } }, l);
+        tabs.append(b);
+      });
+    }
+    const nodes = [field("Kod adı / açıklama", label), tabs, urlBox, xtBox];
+    if (!editing) nodes.push(field("Kod", codeIn));
+    modal(editing ? "Kodu Düzenle · " + c.code : "Kod Oluştur", nodes, async () => {
+      let r;
+      if (editing) {
+        r = await api("/api/admin/codes/" + c.id, { method: "PATCH", body: JSON.stringify({ label: label.value, url: type === "m3u" ? url.value : undefined, username: user.value || undefined, password: pass.value || undefined, panelId: type === "xtream" ? panelId : undefined }) });
+      } else if (type === "m3u") {
+        r = await api("/api/admin/codes", { method: "POST", body: JSON.stringify({ type: "m3u", label: label.value, url: url.value, code: codeIn.value || undefined }) });
+      } else {
+        r = await api("/api/admin/codes", { method: "POST", body: JSON.stringify({ type: "xtream", label: label.value, panelId, username: user.value, password: pass.value, code: codeIn.value || undefined }) });
+      }
+      if (r.ok) { toast(editing ? "Güncellendi" : "Kod oluşturuldu: " + r.code, "ok"); renderCodes(); return true; }
+      toast(r.message || "Kaydedilemedi", "err");
+      return false;
+    });
+  }
+
+  /* ---------- paneller ---------- */
+  async function renderPanels() {
+    const sec = $("tab-panels");
+    sec.innerHTML = "";
+    sec.append(el("div", { class: "head" },
+      el("div", {}, el("h1", {}, "Paneller"), el("p", { class: "sub" }, "Xtream Codes sunucuları. Müşteri formunda ve kodlarda bu paneller seçilir.")),
+      el("button", { class: "btn", style: "width:auto;padding:0 18px", onclick: () => panelModal(null) }, "+ Panel Ekle")));
+    const wrap = el("div", { class: "table-wrap" });
+    if (!panels.length) wrap.append(el("div", { class: "empty" }, "Henüz panel yok."));
+    else {
+      const t = el("table", {}, el("thead", {}, el("tr", {}, ...["Ad", "Sunucu", "Durum", ""].map(h => el("th", {}, h)))));
+      const tb = el("tbody");
+      panels.forEach(p => {
+        tb.append(el("tr", {},
+          el("td", { style: "font-weight:700" }, p.name),
+          el("td", { class: "mono" }, p.server),
+          el("td", {}, el("span", { style: p.active ? "color:var(--ok)" : "color:var(--muted)" }, p.active ? "Aktif" : "Kapalı")),
+          el("td", { class: "r" },
+            el("button", { class: "icon-btn", title: p.active ? "Kapat" : "Aç", onclick: async () => { await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ active: !p.active }) }); await refreshPanels(); renderPanels(); } }, p.active ? "⏸" : "▶"),
+            el("button", { class: "icon-btn", title: "Düzenle", onclick: () => panelModal(p) }, "✎"),
+            el("button", { class: "icon-btn", title: "Sil", style: "color:var(--red)", onclick: async () => { if (confirm(p.name + " paneli silinsin mi?")) { await api("/api/admin/panels/" + p.id, { method: "DELETE" }); await refreshPanels(); renderPanels(); } } }, "🗑"))));
+      });
+      t.append(tb);
+      wrap.append(t);
+    }
+    sec.append(wrap);
+  }
+
+  function panelModal(p) {
+    const name = el("input", { type: "text", value: p?.name || "", placeholder: "Panel 1" });
+    const server = el("input", { type: "text", class: "mono", value: p?.server || "", placeholder: "http://sunucu-ip:8080" });
+    modal(p ? "Paneli Düzenle" : "Yeni Panel", [field("Panel adı", name), field("Sunucu adresi", server)], async () => {
+      const r = p
+        ? await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ name: name.value, server: server.value }) })
+        : await api("/api/admin/panels", { method: "POST", body: JSON.stringify({ name: name.value, server: server.value }) });
+      if (r.ok || r.id) { await refreshPanels(); renderPanels(); return true; }
+      toast(r.message || "Kaydedilemedi", "err");
+      return false;
+    });
+  }
+
+  tryLogin();
+})();
