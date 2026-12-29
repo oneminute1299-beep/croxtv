@@ -332,6 +332,20 @@
         else toast(r.message || "Kaydedilemedi", "err");
       } }, "Kaydet"));
     sec.append(box);
+
+    // kendi liste ekleme (M3U/Xtream) ayarı
+    const allow = el("input", { type: "checkbox" });
+    const spass = el("input", { type: "text", class: "mono", placeholder: "Boş = şifresiz" });
+    const box2 = el("div", { class: "card", style: "max-width:460px;margin:20px 0 0" },
+      el("h3", { style: "margin:0 0 6px" }, "Kendi liste ekleme"),
+      el("p", { class: "sub", style: "margin:0 0 12px" }, "Müşterilerin QR / MAC ile siteden ya da uygulamadan kendi M3U / Xtream listelerini ekleyebilmesi. Panel kodu ve aktivasyon kodu etkilenmez."),
+      field("İzin ver", allow), field("Liste ekleme şifresi", spass),
+      el("button", { class: "btn", onclick: async () => {
+        const r = await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify({ selfInstall: allow.checked, selfPass: spass.value }) });
+        if (r.ok) toast("Liste ekleme ayarı kaydedildi", "ok"); else toast(r.message || "Kaydedilemedi", "err");
+      } }, "Kaydet"));
+    sec.append(box2);
+    api("/api/admin/settings").then(st => { allow.checked = st.selfInstall !== false; spass.value = st.selfPass || ""; });
   }
 
   tryLogin();

@@ -45,6 +45,13 @@
     if (x) toast("Bu bir Xtream panel linki. Giriş yapılırken panel olarak otomatik açılacak.", "ok");
   });
   $("mac").value = normMac(qs.get("mac") || "");
+  // liste ekleme ayarı: yönetici kapattıysa formu gizle, şifre koyduysa şifre alanı göster
+  api("/api/site").then(site => {
+    if (site.selfInstall === false) { $("selfLock").hidden = false; $("formCard").querySelector("form").hidden = true; }
+    if (site.needPass) $("selfPassBox").hidden = false;
+  });
+  // QR ile gelindiyse (MAC hazır) doğrudan liste eklemeye geç
+  if (qs.get("mac")) { setMode("m3u"); setTimeout(() => $("url").focus(), 300); }
   $("mac").addEventListener("input", e => (e.target.value = normMac(e.target.value)));
   $("delMac").addEventListener("input", e => (e.target.value = normMac(e.target.value)));
   $("code").addEventListener("input", () => { state.applied = null; $("codeFound").hidden = true; });
@@ -189,6 +196,7 @@
       if (p.status === "ok") { state.panelCode = $("panelCode").value.trim(); state.panelId = p.id; setMode("xtream"); $("panelPick").hidden = true; }
     }
     const body = { mac, name };
+    if (!$("selfPassBox").hidden) body.pass = $("selfPass").value;
     if (state.mode === "xtream") {
       if (!state.panelId && !state.applied && !state.panelCode) return toast("Panel seçin veya panel kodu girin", "err");
       body.username = $("user").value.trim();

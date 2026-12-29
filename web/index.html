@@ -26,6 +26,7 @@
     </section>
 
     <section class="card" id="formCard">
+      <div id="selfLock" hidden class="toast err" style="position:static;margin-bottom:12px">Kendi liste ekleme yönetici tarafından kapatıldı. Panel kodu veya aktivasyon kodunuz varsa onunla giriş yapabilirsiniz.</div>
       <form id="form" novalidate>
         <h2>Giriş</h2>
 
@@ -62,6 +63,11 @@
             <label for="url">Playlist URL (M3U / M3U8)</label>
             <input id="url" type="text" placeholder="http://sunucu:8080/get.php?username=...&amp;password=...&amp;type=m3u_plus" autocomplete="off" />
           </div>
+        </div>
+
+        <div class="field" id="selfPassBox" hidden>
+          <label for="selfPass">Liste ekleme şifresi (yöneticiden alın)</label>
+          <input id="selfPass" type="password" autocomplete="off" />
         </div>
 
         <div class="field">

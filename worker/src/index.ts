@@ -259,6 +259,18 @@ export default {
         return Response.redirect(dest + "/" + (q ? "?" + q : ""), 302);
       }
 
+      // Kendi liste ekleme (M3U/Xtream) ayarı: yönetici kapatabilir ya da şifre koyabilir
+      if (path === "/api/site") {
+        const sp = (await setting(env, "self_pass")) || "";
+        return json(env, { selfInstall: (await setting(env, "self_install")) !== "0", needPass: sp.length > 0 });
+      }
+      if (path === "/api/selfcheck" && m === "POST") {
+        const b = (await req.json().catch(() => ({}))) as Row;
+        const sp = (await setting(env, "self_pass")) || "";
+        if ((await setting(env, "self_install")) === "0") return json(env, { status: "error", message: "Kendi liste ekleme yönetici tarafından kapatıldı" }, 403);
+        if (sp && String(b.pass || "") !== sp) return json(env, { status: "error", message: "Liste ekleme şifresi hatalı" }, 403);
+        return json(env, { status: "ok" });
+      }
       if (path === "/api/panels") {
         return json(env, await all(env.DB.prepare("SELECT id, name FROM panels WHERE active = 1 ORDER BY sort_order, id")));
       }
@@ -343,6 +355,11 @@ export default {
 
       if (path === "/api/activate" && m === "POST") {
         const b = (await req.json().catch(() => ({}))) as Row;
+        {
+          const sp = (await setting(env, "self_pass")) || "";
+          if ((await setting(env, "self_install")) === "0") return json(env, { status: "error", message: "Kendi liste ekleme yönetici tarafından kapatıldı" }, 403);
+          if (sp && String(b.pass || "") !== sp) return json(env, { status: "error", message: "Liste ekleme şifresi hatalı" }, 403);
+        }
         const mac = normalizeMac(b.mac);
         const name = String(b.name || "").trim();
         const type = b.type === "xtream" ? "xtream" : b.type === "m3u" ? "m3u" : null;
@@ -424,6 +441,13 @@ export default {
           } catch (e: any) {
             return json(env, { error: String(e?.message || e), colo: (req as any).cf?.colo, country: (req as any).cf?.country });
           }
+        }
+        if (path === "/api/admin/settings") {
+          if (m === "GET") return json(env, { selfInstall: (await setting(env, "self_install")) !== "0", selfPass: (await setting(env, "self_pass")) || "" });
+          const b = (await req.json().catch(() => ({}))) as Row;
+          if (b.selfInstall !== undefined) await setSetting(env, "self_install", b.selfInstall ? "1" : "0");
+          if (b.selfPass !== undefined) await setSetting(env, "self_pass", String(b.selfPass || "").trim());
+          return json(env, { ok: true });
         }
         if (path === "/api/admin/me") return json(env, { ok: true, email: (await setting(env, "admin_email")) || "", hasLogin: !!(await setting(env, "admin_password")) });
         if (path === "/api/admin/logout" && m === "POST") {
