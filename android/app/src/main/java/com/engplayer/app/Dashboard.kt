@@ -844,8 +844,11 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // SOL: poster + bilgi + özet (kaydırılabilir)
                     Column(Modifier.width(520.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                        AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
-                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
+                        // afiş dikey (film kapağı) oranında: yüz/başlık kesilmeden görünür
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
+                                contentScale = ContentScale.Fit, modifier = Modifier.width(250.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
+                        }
                         val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
                         if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                         if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
