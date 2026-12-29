@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.staticCompositionLocalOf
+
+val LocalAct = staticCompositionLocalOf<() -> Unit> { {} }
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -75,6 +78,10 @@ class PlayerUi {
     var curSeq by mutableIntStateOf(0)
     /** Kanal listesinde yazılan numara göstergesi. */
     var numIndicator by mutableStateOf("")
+    var actTick by mutableIntStateOf(0)
+    /** Alt butona her dokunuşta artar (SmallBtn içinden çağrılır). */
+    var actTick by mutableIntStateOf(0)
+    val act: () -> Unit = { lastAct++; actTick++ }
     var channels: List<StreamItem> = emptyList()
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
@@ -182,7 +189,9 @@ fun PlayerScreen(
     // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
     LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, ui.lastAct, showSubMenu, showTrackMenu, ui.channelMenuFor) {
         if (ui.showControls && !ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
-            delay(if (ui.infoOnly || live) 5000 else 15000)
+            // canlıda alt buton geri tuşuna basılana kadar açık kalır; kanal adı 5 sn
+            if (live && !ui.infoOnly) return@LaunchedEffect
+            delay(15000)
             if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
         }
     }
@@ -243,43 +252,45 @@ fun PlayerScreen(
         // alt kumanda şeridi: yalnız ◄ ile açılır. Film/dizide ilerleme çubuğu YOK (5 sn sarım kullanılır),
         // odak doğrudan "▶ Oynat / Durdur" butonunda başlar.
         if (ui.showControls && !ui.infoOnly && !ui.overlay) {
-            val curItem = ui.curItem
-            var favOn by remember { mutableStateOf(false) }
-            LaunchedEffect(ui.curIndex, curItem) { favOn = curItem != null && Prefs.isFav(ctx, curItem) }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 16.dp, vertical = 6.dp)
-                .onFocusChanged { ui.lastAct++ }) {
-                if (!live && dur > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmt(pos), color = Color.White, fontSize = 13.sp)
-                        androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
-                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp).height(5.dp), color = Cyan, trackColor = Color(0xFF3A4048))
-                        Text(fmt(dur), color = Color.White, fontSize = 13.sp)
+CompositionLocalProvider(LocalAct provides { ui.lastAct++; ui.actTick++ }) {
+                val curItem = ui.curItem
+                var favOn by remember { mutableStateOf(false) }
+                LaunchedEffect(ui.curIndex, curItem) { favOn = curItem != null && Prefs.isFav(ctx, curItem) }
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 16.dp, vertical = 6.dp)
+                    .onFocusChanged { ui.lastAct++ }) {
+                    if (!live && dur > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmt(pos), color = Color.White, fontSize = 13.sp)
+                            androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
+                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).height(5.dp), color = Cyan, trackColor = Color(0xFF3A4048))
+                            Text(fmt(dur), color = Color.White, fontSize = 13.sp)
+                        }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play(); ui.lastAct++ }, playReq, { ui.lastAct++ })
-                    if (live && ui.channels.isNotEmpty()) SmallBtn("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
-                    else { SmallBtn("⏪ -30sn", { ui.seek(-30000) }); SmallBtn("⏪ -1dk", { ui.seek(-60000) }) }
-                    if (live && ui.channels.isNotEmpty()) SmallBtn("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
-                    else { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
-                    if (!live) SmallBtn("Hız ${speed}x", {
-                        val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-                        speed = n[(n.indexOf(speed) + 1).mod(n.size)]
-                        player.setPlaybackSpeed(speed)
-                    })
-                    SmallBtn(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", { ui.lastAct++; 
-                        curItem?.let { Prefs.toggleFavItem(ctx, it); favOn = Prefs.isFav(ctx, it)
-                            android.widget.Toast.makeText(ctx, if (Prefs.isFav(ctx, it)) "★ Favorilere eklendi" else "Favoriden çıkarıldı", android.widget.Toast.LENGTH_SHORT).show() }
-                    })
-                    if (live) SmallBtn("☰ Kanal Listesi", { ui.overlay = true; ui.showControls = false; ui.infoOnly = false })
-                    SmallBtn("⌂ Ana Sayfa", { (ctx as? PlayerActivity)?.exitByUser() })
-                    SmallBtn(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
-                    SmallBtn("Altyazı", { showSubMenu = true })
-                    SmallBtn("Kalite / Ses", { showTrackMenu = true })
-                    curItem?.let { SmallBtn("Harici Oynatıcı", { onExternal(it) }) }
-                    Spacer(Modifier.weight(1f))
-                }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play() }, playReq)
+                        if (live && ui.channels.isNotEmpty()) SmallBtn("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
+                        else { SmallBtn("⏪ -30sn", { ui.seek(-30000) }); SmallBtn("⏪ -1dk", { ui.seek(-60000) }) }
+                        if (live && ui.channels.isNotEmpty()) SmallBtn("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
+                        else { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
+                        if (!live) SmallBtn("Hız ${speed}x", {
+                            val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                            speed = n[(n.indexOf(speed) + 1).mod(n.size)]
+                            player.setPlaybackSpeed(speed)
+                        })
+                        SmallBtn(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", { ui.lastAct++; 
+                            curItem?.let { Prefs.toggleFavItem(ctx, it); favOn = Prefs.isFav(ctx, it)
+                                android.widget.Toast.makeText(ctx, if (Prefs.isFav(ctx, it)) "★ Favorilere eklendi" else "Favoriden çıkarıldı", android.widget.Toast.LENGTH_SHORT).show() }
+                        })
+                        if (live) SmallBtn("☰ Kanal Listesi", { ui.overlay = true; ui.showControls = false; ui.infoOnly = false })
+                        SmallBtn("⌂ Ana Sayfa", { (ctx as? PlayerActivity)?.exitByUser() })
+                        SmallBtn(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
+                        SmallBtn("Altyazı", { showSubMenu = true })
+                        SmallBtn("Kalite / Ses", { showTrackMenu = true })
+                        curItem?.let { SmallBtn("Harici Oynatıcı", { onExternal(it) }) }
+                        Spacer(Modifier.weight(1f))
+                    }
+}
             }
         }
 
@@ -521,13 +532,15 @@ fun PlayerScreen(
 
 /** Oynatıcı alt şeridi için küçük buton. */
 @Composable
-private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null, act: () -> Unit = {}) {
+private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null, act0: () -> Unit = {}) {
+    val lc = LocalAct.current()
+    val act = { act0(); lc() }
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     // odakta bulunan buton parlak camgöbeği ile belirgin görünür
     Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).graphicsLayer { scaleX = if (f) 1.08f else 1f; scaleY = if (f) 1.08f else 1f }.clip(shape)
         .background(if (f) Cyan else Color(0x40FFFFFF)).border(3.dp, if (f) Color.White else Color.Transparent, shape)
-        .onKeyEvent { act(); false }.clickable { act(); onClick() }.onFocusChanged { f = it.isFocused; if (it.isFocused) act() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+        .onFocusChanged { f = it.isFocused; if (it.isFocused) act() }.onKeyEvent { act(); false }.clickable { act(); onClick() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = if (f) Color.Black else Color.White)
     }
 }

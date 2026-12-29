@@ -237,14 +237,14 @@ class PlayerActivity : ComponentActivity() {
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
             // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)
             KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
-                if (live) { ui.showControls = true; ui.infoOnly = false } else seekStep(-5000)
+                if (live) { ui.showControls = true; ui.infoOnly = false; ui.lastAct++ } else seekStep(-5000)
                 return true
-            }
+            } else if (live && ui.showControls) return true
             // canlıda: ekran boşken ► ile sağda favoriler + son 10 kanal paneli
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
                 if (live) ui.quickPanel = true else seekStep(5000)
                 return true
-            }
+            } else if (live && ui.showControls) return true // canlıda alt buton açıkken ◄► butonlar arasında gezinir
             // kumandanın renkli/Y/MENU tuşu: oynayan kanalı favoriye ekler/çıkarır
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU ->
                 if (live && event?.repeatCount == 0) {
