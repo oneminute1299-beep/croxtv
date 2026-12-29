@@ -4,7 +4,10 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -176,7 +179,7 @@ fun PlayerScreen(
                             valueRange = 0f..dur.toFloat(), colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan),
                             // çubuk odaktayken her ◄► basışı 1 dakika atlar
                             modifier = Modifier.weight(1f).padding(horizontal = 12.dp).onKeyEvent { e ->
-                                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
+                                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                                 when (e.nativeKeyEvent.keyCode) {
                                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { ui.seek(60000); true }
                                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { ui.seek(-60000); true }

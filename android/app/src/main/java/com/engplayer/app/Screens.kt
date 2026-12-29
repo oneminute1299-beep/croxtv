@@ -103,7 +103,8 @@ fun BrandedTextField(label: String, value: String, onChange: (String) -> Unit, m
 fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Unit, onRefreshBranding: suspend () -> Unit, onLogout: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val mac = remember { DeviceIdentity.mac(ctx) }
-    remember(branding.siteUrl) { ActivationQrPayload.setSite(branding.siteUrl); branding.siteUrl }
+    remember(branding.siteUrl) { ActivationQrPayload.setSite(branding.siteUrl) }
+    val qr = remember(mac, branding.siteUrl) { activationQr(mac) }
     var state by remember { mutableStateOf(Activation()) }
     var checking by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
