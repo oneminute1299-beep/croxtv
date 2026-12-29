@@ -409,45 +409,6 @@ private fun SplitCatalog(p: Playlist, kind: StreamKind, autoClose: (() -> Unit)?
     selectedMovie?.let { MovieDetail(ctx, p, it) { selectedMovie = null } }
 }
 
-@Composable
-fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> Unit) {
-    var info by remember { mutableStateOf(mapOf<String, String>()) }
-    var favs by remember { mutableStateOf(Prefs.favIds(ctx)) }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(movie.id) {
-        if (p.type == SourceType.XTREAM) runCatching { XtreamClient(p).movieInfo(movie.id) }.onSuccess { info = it }
-        runCatching { first.requestFocus() }
-    }
-    val key = "${movie.kind}-${movie.id}"
-    val fav = key in favs
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(.92f).heightIn(max = 760.dp)) {
-            Row(Modifier.padding(22.dp)) {
-                AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: movie.icon, contentDescription = movie.name,
-                    contentScale = ContentScale.Crop, modifier = Modifier.width(260.dp).height(390.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF252B34)))
-                Spacer(Modifier.width(24.dp))
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Text(movie.name, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    val sub = listOf(info["releasedate"], info["genre"], info["duration"]).filter { !it.isNullOrBlank() }
-                    if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
-                    if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["plot"].isNullOrBlank()) Text(info["plot"], fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 14.dp))
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionButton("Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
-                        ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
-                        ActionButton(if (fav) "Favoriden çıkar" else "Favoriye ekle", {
-                            favs = if (fav) favs - key else favs + key
-                            Prefs.setFavIds(ctx, favs)
-                        })
-                        ActionButton("Kapat", onDismiss)
-                    }
-                }
-            }
-        }
-    }
-}
 
 private fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>): List<Category> {
     val hidden = Prefs.hiddenCats(ctx)
