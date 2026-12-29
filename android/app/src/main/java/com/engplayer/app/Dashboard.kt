@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -24,8 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlinx.coroutines.*
+
+/* ---------- yardımcılar ---------- */
 
 private suspend fun kindItems(p: Playlist, kind: StreamKind) =
     if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind)
@@ -74,9 +79,7 @@ private fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<Str
         LiveCache.index = LiveCache.list.indexOf(item).coerceAtLeast(0)
     }
     val intent = Intent(ctx, PlayerActivity::class.java)
-    intent.putExtra("url", item.url.ifBlank {
-        if (item.kind == StreamKind.LIVE) UrlBuilder.live(p, item) else UrlBuilder.movie(p, item)
-    })
+    intent.putExtra("url", streamUrl(p, item))
     intent.putExtra("title", item.name).putExtra("logo", item.icon)
     intent.putExtra("category", item.categoryId).putExtra("kind", item.kind.name).putExtra("streamItemId", item.id).putExtra("icon", item.icon)
     intent.putExtra("live", item.kind == StreamKind.LIVE)
@@ -87,154 +90,288 @@ private fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<Str
     ctx.startActivity(intent)
 }
 
+private fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>): List<Category> {
+    val hidden = Prefs.hiddenCats(ctx)
+    val order = Prefs.catOrder(ctx, kind.name)
+    return cats.filterNot { hidden.contains(catKey(kind, it)) }
+        .sortedBy { c -> order.indexOf(c.id).let { if (it < 0) 9999 else it } }
+}
+private fun catKey(kind: StreamKind, c: Category) = "${kind.name}:${c.id}"
+
 enum class NavItem(val label: String) {
     LIVE("Canlı TV"), MOVIES("Filmler"), SERIES("Diziler"), HISTORY("Görüntülenim"), SETTINGS("Ayarlar"), EXIT("Çıkış")
 }
 
+/* ---------- ana ekran ---------- */
+
 @Composable
 fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var playlist by remember { mutableStateOf(Session.playlist ?: Prefs.playlists(ctx).firstOrNull()) }
-    LaunchedEffect(Unit) { Session.playlist?.let { playlist = it } }
+    val ctx = LocalContext.current
+    val playlist = remember { Session.playlist ?: Prefs.playlists(ctx).firstOrNull() }
     var nav by remember { mutableStateOf(NavItem.LIVE) }
     var exit by remember { mutableStateOf(false) }
-    var showChannels by remember { mutableStateOf(false) }
-    var unpin by remember { mutableIntStateOf(0) }
+    var settingsKey by remember { mutableIntStateOf(0) }
     val firstNav = remember { FocusRequester() }
-    LaunchedEffect(Unit) { firstNav.requestFocus() }
-    // Bitiş tarihi panelden alınır (Xtream exp_date)
+    LaunchedEffect(Unit) { runCatching { firstNav.requestFocus() } }
     var expires by remember { mutableStateOf(activation.expires) }
     LaunchedEffect(activation.server, activation.username, activation.status) {
-        if (activation.status != "active" || activation.type != "xtream") return@LaunchedEffect
-        if (expires.isBlank()) runCatching { XtreamClient(Playlist(1, "", SourceType.XTREAM, activation.server, activation.username, activation.password)).expiry() }
+        if (activation.status != "active" || activation.type != "xtream" || expires.isNotBlank()) return@LaunchedEffect
+        runCatching { XtreamClient(Playlist(1, "", SourceType.XTREAM, activation.server, activation.username, activation.password)).expiry() }
             .getOrNull()?.takeIf { it.isNotBlank() }?.let { e -> expires = e; Prefs.setActivation(ctx, activation.copy(expires = e)) }
     }
-    BackHandler {
-        when {
-            nav != NavItem.LIVE -> nav = NavItem.LIVE
-            else -> exit = true
-        }
-    }
-    val inactive = activation.status == "suspended" || activation.status == "expired"
+    BackHandler { if (nav != NavItem.LIVE) nav = NavItem.LIVE else exit = true }
+
     Column(Modifier.fillMaxSize().background(BgDark)) {
-        // Üst yatay menü (TV kumandasıyla: ◄ ► menü, ▼ içerik)
-        Row(Modifier.fillMaxWidth().background(Color(0xFF171B21)).padding(horizontal = 26.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 24.sp, color = Color.White, modifier = Modifier.padding(end = 30.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // üst menü
+        Row(Modifier.fillMaxWidth().background(Color(0xFF14181E)).padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 items(NavItem.entries.toList()) { item ->
                     key(item) {
                         FocusCard({
                             when (item) {
                                 NavItem.EXIT -> exit = true
-                                NavItem.SETTINGS -> { unpin++; nav = item }
+                                NavItem.SETTINGS -> { settingsKey++; nav = item }
                                 else -> nav = item
                             }
-                        }, Modifier.widthIn(min = 150.dp), if (item == NavItem.LIVE) firstNav else null) {
-                            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        }, Modifier.widthIn(min = 130.dp), if (item == NavItem.LIVE) firstNav else null, RoundedCornerShape(6.dp)) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(when (item) {
                                     NavItem.LIVE -> Icons.Filled.LiveTv; NavItem.MOVIES -> Icons.Filled.Movie
-                                    NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History; NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
+                                    NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History
+                                    NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
                                 }, null, tint = if (nav == item) Cyan else Color.LightGray)
-                                Spacer(Modifier.width(10.dp))
-                                Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                                Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Logo(branding, 46.dp)
+            Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 26.sp, color = Accent, modifier = Modifier.padding(start = 14.dp))
         }
-        // Alt bilgi çubuğu
-        Row(Modifier.fillMaxWidth().background(Color(0xFF0C0E12)).padding(horizontal = 26.dp, vertical = 8.dp)) {
-            Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.weight(1f))
-            Text("Bitiş tarihi: " + formatExpiry(expires), fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.weight(1f))
-            Text("OK = liste · CH+ / CH- = kanal", fontSize = 14.sp, color = Color.Gray)
-        }
+        // içerik
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                inactive -> Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center) {
+                activation.status == "suspended" || activation.status == "expired" -> Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.Center) {
                     Logo(branding, 90.dp)
-                    Spacer(Modifier.height(24.dp))
-                    Text(branding.appName, fontSize = 36.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.height(20.dp))
+                    Text(branding.appName, fontSize = 36.sp, fontWeight = FontWeight.Black)
                     Text(if (activation.status == "expired") "Aboneliğinizin süresi doldu." else "Hesabınız askıya alındı.", color = Accent, fontSize = 28.sp)
-                    if (activation.message.isNotBlank()) Text(activation.message, fontSize = 20.sp, modifier = Modifier.padding(vertical = 18.dp))
-                    ActionButton("Çıkış Yap", onLogout, modifier = Modifier.padding(top = 12.dp))
+                    if (activation.message.isNotBlank()) Text(activation.message, fontSize = 20.sp)
+                    ActionButton("Çıkış Yap", onLogout, modifier = Modifier.padding(top = 16.dp))
                 }
                 playlist == null -> Column(Modifier.fillMaxSize().padding(40.dp)) {
                     Text("Üyelik bilgileri bulunamadı.", fontSize = 28.sp)
                     ActionButton("Çıkış Yap", onLogout)
                 }
-                else -> {
-                    val p = playlist!!
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 30.dp, vertical = 20.dp)) {
-                        when (nav) {
-                            NavItem.LIVE -> LiveScreen(p, { showChannels = true })
-                            NavItem.MOVIES -> CatalogScreen(p, StreamKind.MOVIE)
-                            NavItem.SERIES -> CatalogScreen(p, StreamKind.SERIES)
-                            NavItem.HISTORY -> HistoryScreen(p)
-                            NavItem.SETTINGS -> key(unpin) { SettingsScreen(activation, onLogout, branding) }
-                            NavItem.EXIT -> Unit
-                        }
-                    }
+                else -> when (nav) {
+                    NavItem.LIVE -> LiveScreen(playlist)
+                    NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE)
+                    NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
+                    NavItem.HISTORY -> HistoryScreen(playlist)
+                    NavItem.SETTINGS -> key(settingsKey) { SettingsScreen(activation, expires, onLogout, branding) }
+                    NavItem.EXIT -> Unit
+                }
+            }
+        }
+        // alt bilgi
+        Row(Modifier.fillMaxWidth().background(Color(0xFF0C0E12)).padding(horizontal = 22.dp, vertical = 6.dp)) {
+            Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.weight(1f))
+            Text("Bitiş tarihi: " + formatExpiry(expires), fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.weight(1f))
+            Text("Kumanda: OK = seç · ↑↓ kanal · ◄ ► kategori/menü · CH+ / CH- kanal değiştir", fontSize = 13.sp, color = Color.Gray)
+        }
+    }
+    if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
+}
+
+/* ---------- canlı TV ---------- */
+
+@Composable
+fun LiveScreen(p: Playlist) {
+    val ctx = LocalContext.current
+    var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
+    var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+    var selCat by remember { mutableStateOf("") }
+    var sel by remember { mutableStateOf<StreamItem?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
+    val catFirst = remember { FocusRequester() }
+    val listFirst = remember { FocusRequester() }
+
+    LaunchedEffect(retry) {
+        loading = true; error = ""
+        runCatching {
+            coroutineScope {
+                val c = async { Repo.categories(p, StreamKind.LIVE) }
+                val a = async { kindItems(p, StreamKind.LIVE) }
+                cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); items = a.await()
+            }
+            LiveCache.all = items; LiveCache.cats = cats
+        }.onFailure { error = it.message ?: "Kanallar yüklenemedi" }
+        loading = false
+        runCatching { listFirst.requestFocus() }
+    }
+    val filtered = remember(items, selCat) { if (selCat.isBlank()) items else items.filter { it.categoryId == selCat } }
+    LaunchedEffect(filtered) { if (selCat.isBlank()) LiveCache.list = filtered }
+    if (sel == null) sel = filtered.firstOrNull()
+
+    Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // kategoriler
+        Column(Modifier.width(230.dp).fillMaxHeight()) {
+            Text("Kategoriler", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item {
+                    CatRow("Tüm Kanallar", "", selCat, { selCat = "" }, catFirst)
+                }
+                items(cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }) }
+            }
+        }
+        // kanallar
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Text("Kanallar (${filtered.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            if (loading) { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("Kanallar yükleniyor…") } }
+            if (error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(error, color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ })
+            }
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                itemsIndexed(filtered, key = { _, it -> "${it.id}-${it.url}" }) { i, ch ->
+                    ChannelRow(p, ch, i + 1, filtered, sel == ch, { sel = ch },
+                        if (ch == filtered.firstOrNull()) listFirst else null) { playItem(ctx, p, ch, filtered) }
+                }
+            }
+        }
+        // ön izleme
+        PreviewPane(p, sel, filtered.indexOf(sel) + 1, filtered.size, Modifier.width(360.dp).fillMaxHeight()) { ch -> playItem(ctx, p, ch, filtered) }
+    }
+}
+
+@Composable
+private fun CatRow(name: String, id: String, selected: String, onClick: () -> Unit, requester: FocusRequester? = null) {
+    FocusCard(onClick, Modifier.fillMaxWidth(), requester, RoundedCornerShape(6.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selected == id) Box(Modifier.width(3.dp).height(20.dp).background(Cyan))
+            Spacer(Modifier.width(9.dp))
+            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (selected == id) Cyan else Color.White, fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(p: Playlist, ch: StreamItem, number: Int, list: List<StreamItem>, selected: Boolean,
+                       onFocus: () -> Unit, requester: FocusRequester?, onPlay: () -> Unit) {
+    val m = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() }
+    FocusCard(onPlay, m, requester, RoundedCornerShape(6.dp)) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("%03d".format(number), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.width(52.dp))
+            AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF252B34)))
+            Spacer(Modifier.width(12.dp))
+            Text(ch.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+@Composable
+private fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, modifier: Modifier, onPlay: (StreamItem) -> Unit) {
+    var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
+    var epgLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(ch?.id) {
+        epg = emptyList()
+        val c = ch ?: return@LaunchedEffect
+        epgLoading = true
+        delay(400)
+        runCatching { Repo.epg(p, c) }.onSuccess { epg = it }
+        epgLoading = false
+    }
+    Column(modifier.background(Color(0xFF171B21), RoundedCornerShape(10.dp)).padding(14.dp).verticalScroll(rememberScrollState())) {
+        Text("Ön izleme", color = Color.Gray, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        if (ch == null) { Text("Kanal seçin", color = Color.Gray); return@Column }
+        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0D1014)), contentAlignment = Alignment.Center) {
+            AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(20.dp))
+            Text("%03d".format(number), color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(ch.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("Kanal $number / $total", color = Cyan, fontSize = 14.sp)
+        Spacer(Modifier.height(10.dp))
+        ActionButton("▶  İzle", { onPlay(ch) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        Text("Yayın akışı", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        if (epgLoading) Text("Yükleniyor…", color = Color.Gray)
+        else if (epg.isEmpty()) Text("Rehber bilgisi yok", color = Color.Gray, fontSize = 14.sp)
+        epg.take(8).forEach { e ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                Text(clockOf(e.start), color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.width(52.dp))
+                Text(e.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A3038)))
+        }
+    }
+}
+
+private fun clockOf(epoch: String): String = runCatching {
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(epoch.trim().toLong() * 1000L))
+}.getOrDefault("--:--")
+
+/* ---------- filmler / diziler ---------- */
+
+@Composable
+fun CatalogScreen(p: Playlist, kind: StreamKind) {
+    val ctx = LocalContext.current
+    var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
+    var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+    var selected by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
+    var movie by remember { mutableStateOf<StreamItem?>(null) }
+    var series by remember { mutableStateOf<StreamItem?>(null) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(kind, retry) {
+        loading = true; error = ""
+        runCatching {
+            coroutineScope {
+                val c = async { Repo.categories(p, kind) }
+                val a = async { kindItems(p, kind) }
+                categories = applyCatPrefs(ctx, kind, c.await()); items = a.await().sortedByDescending { it.id }
+            }
+        }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
+        loading = false
+        runCatching { first.requestFocus() }
+    }
+    val filtered = remember(items, selected) { items.filter { selected.isBlank() || it.categoryId == selected } }
+    val title = if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER"
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.width(230.dp).fillMaxHeight()) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
+            LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item { CatRow("Tümü", "", selected, { selected = "" }, first) }
+                items(categories, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }) }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Text("${filtered.size} içerik", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
+            }
+            if (error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(error, color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ })
+            }
+            LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize().padding(start = 4.dp)) {
+                items(filtered, key = { "${it.id}-${it.url}" }) { item ->
+                    PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item })
                 }
             }
         }
     }
-    if (showChannels && playlist != null) ChannelListDialog(playlist!!) { showChannels = false }
-    if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
+    movie?.let { m -> MovieDetail(ctx, p, m) { movie = null } }
+    series?.let { s -> SeriesDetail(ctx, p, s) { series = null } }
 }
 
-@Composable
-private fun DashboardRows(p: Playlist) {
-    var movies by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
-    var series by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
-    var error by remember { mutableStateOf("") }
-    var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(retry) {
-        error = ""
-        coroutineScope {
-            launch {
-                runCatching { kindItems(p, StreamKind.MOVIE) }.onSuccess { movies = it.sortedByDescending { s -> s.id }.take(16) }
-                    .onFailure { error = it.message ?: "Liste yüklenemedi" }
-            }
-            launch {
-                runCatching { kindItems(p, StreamKind.SERIES) }.onSuccess { series = it.sortedByDescending { s -> s.id }.take(16) }
-                    .onFailure { error = it.message ?: "Liste yüklenemedi" }
-            }
-        }
-    }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    if (error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Listeler yüklenemedi: $error", color = Accent, modifier = Modifier.weight(1f))
-        ActionButton("Tekrar Dene", { retry++ })
-    }
-    DashboardRow("Yeni Eklenen Filmler", movies, p, StreamKind.MOVIE)
-    Spacer(Modifier.height(24.dp))
-    DashboardRow("Yeni Eklenen Diziler", series, p, StreamKind.SERIES)
-    if (movies.isEmpty() && series.isEmpty() && error.isBlank()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Cyan)
-    }
-}
-
-@Composable
-private fun DashboardRow(title: String, items: List<StreamItem>, p: Playlist, kind: StreamKind) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var selectedSeries by remember { mutableStateOf<StreamItem?>(null) }
-    var selectedMovie by remember { mutableStateOf<StreamItem?>(null) }
-    Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        items(items, key = { it.id }) { item ->
-            PosterCard(item, {
-                if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) selectedSeries = item
-                else playItem(ctx, p, item)
-            }, modifier = Modifier.width(160.dp))
-        }
-    }
-    selectedSeries?.let { SeriesDetail(ctx, p, it) { selectedSeries = null } }
-    selectedMovie?.let { MovieDetail(ctx, p, it) { selectedMovie = null } }
-}
+/* ---------- film detay ---------- */
 
 @Composable
 fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> Unit) {
@@ -248,24 +385,27 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     val key = "${movie.kind}-${movie.id}"
     val fav = key in favs
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(.92f).heightIn(max = 760.dp)) {
-            Row(Modifier.padding(22.dp)) {
+        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.94f).heightIn(max = 720.dp)) {
+            Row(Modifier.padding(20.dp)) {
                 AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: movie.icon, contentDescription = movie.name,
-                    contentScale = ContentScale.Crop, modifier = Modifier.width(260.dp).height(390.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF252B34)))
-                Spacer(Modifier.width(24.dp))
+                    contentScale = ContentScale.Crop, modifier = Modifier.width(240.dp).height(360.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF252B34)))
+                Spacer(Modifier.width(22.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     Text(movie.name, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    val sub = listOf(info["releasedate"], info["genre"], info["duration"]).filter { !it.isNullOrBlank() }
-                    if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 16.sp, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
-                    if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
-                    if (!info["plot"].isNullOrBlank()) Text(info["plot"].orEmpty(), fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 14.dp))
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ActionButton("Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
+                    val sub = listOf(info["releasedate"], info["genre"], info["country"], info["duration"]).filter { !it.isNullOrBlank() }
+                    if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 15.sp, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
+                    if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
+                    if (!info["plot"].orEmpty().isNullOrBlank()) Text(info["plot"].orEmpty(), fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 14.dp))
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
                         ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
                         ActionButton("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
-                        ActionButton(if (fav) "Favoriden çıkar" else "Favoriye ekle", {
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton(if (fav) "★ Favoriden çıkar" else "☆ Favoriye ekle", {
                             favs = if (fav) favs - key else favs + key
                             Prefs.setFavIds(ctx, favs)
                         })
@@ -277,228 +417,7 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     }
 }
 
-@Composable
-fun ChannelListDialog(p: Playlist, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(.95f).heightIn(max = 700.dp)) {
-            Column(Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Kanal Listesi", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    ActionButton("Kapat", onDismiss)
-                }
-                Spacer(Modifier.height(14.dp))
-                Box(Modifier.height(600.dp)) { SplitCatalog(p, StreamKind.LIVE, autoClose = onDismiss) }
-            }
-        }
-    }
-}
-
-@Composable
-fun LiveScreen(p: Playlist, onOpenChannels: () -> Unit) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        ActionButton("▶  Tüm Kanal Listesi", onOpenChannels, requester = first)
-        Text("Film ve diziler: kumandayla üstteki menüden seçin", color = Color.Gray, fontSize = 15.sp)
-    }
-    Spacer(Modifier.height(22.dp))
-    DashboardRows(p)
-}
-
-@Composable
-fun HistoryScreen(p: Playlist) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var items by remember { mutableStateOf(Prefs.history(ctx)) }
-    var sel by remember { mutableStateOf<StreamItem?>(null) }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    Text("Görüntülenim · Son izlenenler", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
-    if (items.isEmpty()) { Text("Henüz izlenen bir yayın yok.", color = Color.Gray); return }
-    LazyVerticalGrid(columns = GridCells.Adaptive(170.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
-        items(items, key = { "${it.kind}-${it.id}" }) { item ->
-            Column {
-                PosterCard(item, { sel = item }, requester = if (item == items.first()) first else null)
-                ActionButton("× Kaldır", {
-                    Prefs.removeHistory(ctx, "${item.kind.name}|${item.id}"); items = Prefs.history(ctx)
-                })
-            }
-        }
-    }
-    sel?.let { s ->
-        if (s.kind == StreamKind.MOVIE || s.kind == StreamKind.SERIES) MovieDetail(ctx, p, s) { sel = null }
-        else { playItem(ctx, p, s); sel = null }
-    }
-}
-
-@Composable
-fun CatalogScreen(p: Playlist, kind: StreamKind) {
-    if (kind != StreamKind.SERIES) DashboardRows(p)
-    Spacer(Modifier.height(30.dp))
-    Text(if (kind == StreamKind.MOVIE) "Filmler" else "Diziler", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
-    SplitCatalog(p, kind)
-}
-
-@Composable
-private fun SplitCatalog(p: Playlist, kind: StreamKind, autoClose: (() -> Unit)? = null) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
-    var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
-    var selected by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
-    var retry by remember { mutableIntStateOf(0) }
-    var selectedSeries by remember { mutableStateOf<StreamItem?>(null) }
-    var selectedMovie by remember { mutableStateOf<StreamItem?>(null) }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(p.id, kind, retry) {
-        loading = true; error = ""
-        runCatching {
-            coroutineScope {
-                val cats = async { Repo.categories(p, kind) }
-                val all = async { kindItems(p, kind) }
-                categories = applyCatPrefs(ctx, kind, cats.await()); items = all.await()
-            }
-        }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
-        loading = false
-        first.requestFocus()
-    }
-    if (loading && items.isEmpty()) Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
-    if (error.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(error, color = Accent, modifier = Modifier.weight(1f).padding(12.dp)); ActionButton("Tekrar Dene", { retry++ })
-    }
-    Row(Modifier.fillMaxWidth().height(470.dp)) {
-        LazyColumn(Modifier.width(200.dp).fillMaxHeight()) {
-            item { CategoryCard("Tümü", "", selected, { selected = "" }, first) }
-            items(categories, key = { "cat-${it.id}" }) {
-                CategoryCard(it.name, it.id, selected, { selected = it.id })
-            }
-        }
-        Spacer(Modifier.width(18.dp))
-        val filtered = items.filter { selected.isBlank() || it.categoryId == selected }
-        if (kind == StreamKind.LIVE) {
-            LaunchedEffect(filtered) { LiveCache.list = filtered }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(filtered, key = { "live-${it.id}-${it.url}" }) { item ->
-                    ChannelCard(p, item, filtered.indexOf(item) + 1, filtered) { autoClose?.invoke() }
-                }
-            }
-        } else {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val columnCount = when {
-                    maxWidth > 1200.dp -> 6
-                    maxWidth > 950.dp -> 5
-                    maxWidth > 700.dp -> 4
-                    maxWidth > 480.dp -> 3
-                    else -> 2
-                }
-                LazyVerticalGrid(columns = GridCells.Fixed(columnCount), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
-                    items(filtered, key = { "${kind}-${it.id}-${it.url}" }) { item ->
-                        PosterCard(item, {
-                            if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) selectedSeries = item
-                            else selectedMovie = item
-                        })
-                    }
-                }
-            }
-        }
-    }
-    selectedSeries?.let { SeriesDetail(ctx, p, it) { selectedSeries = null } }
-    selectedMovie?.let { MovieDetail(ctx, p, it) { selectedMovie = null } }
-}
-
-
-private fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>): List<Category> {
-    val hidden = Prefs.hiddenCats(ctx)
-    val order = Prefs.catOrder(ctx, kind.name)
-    return cats.filterNot { hidden.contains(catKey(kind, it)) }
-        .sortedBy { c -> order.indexOf(c.id).let { if (it < 0) 9999 else it } }
-}
-private fun catKey(kind: StreamKind, c: Category) = "${kind.name}:${c.id}"
-
-/** Ayarlar > Kategoriler: gizle / göster, yukarı-aşağı sırala. */
-@Composable
-private fun CategoryManage(ctx: Context) {
-    var kind by remember { mutableStateOf(StreamKind.LIVE) }
-    var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
-    var hidden by remember { mutableStateOf(Prefs.hiddenCats(ctx)) }
-    var loading by remember { mutableStateOf(false) }
-    var version by remember { mutableIntStateOf(0) }
-    LaunchedEffect(kind, version) {
-        loading = true
-        val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
-        if (p != null) runCatching { Repo.categories(p, kind) }.onSuccess { cats = it }
-        cats = applyCatPrefs(ctx, kind, cats)
-        loading = false
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Kanal kategorilerini gizle / sırala", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(StreamKind.entries.toList()) { k ->
-                ActionButton(if (k == kind) "● " + k.name else k.name, { kind = k })
-            }
-        }
-        if (loading) CircularProgressIndicator(color = Cyan)
-        cats.forEachIndexed { i, c ->
-            val k = catKey(kind, c)
-            val isHidden = hidden.contains(k)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusCard({
-                    hidden = if (isHidden) hidden - k else hidden + k
-                    Prefs.setHiddenCats(ctx, hidden)
-                }, Modifier.weight(1f)) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (isHidden) "☐ " else "☑ ", color = if (isHidden) Color.Gray else Cyan, fontSize = 20.sp)
-                        Text(c.name, color = if (isHidden) Color.Gray else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                ActionButton("▲", {
-                    if (i > 0) { val l = cats.toMutableList(); l.add(i - 1, l.removeAt(i)); cats = l
-                        Prefs.setCatOrder(ctx, kind.name, l.map { it.id } + Prefs.catOrder(ctx, kind.name).filter { id -> l.none { it.id == id } }) }
-                })
-                Spacer(Modifier.width(6.dp))
-                ActionButton("▼", {
-                    if (i < cats.size - 1) { val l = cats.toMutableList(); l.add(i + 1, l.removeAt(i)); cats = l
-                        Prefs.setCatOrder(ctx, kind.name, l.map { it.id } + Prefs.catOrder(ctx, kind.name).filter { id -> l.none { it.id == id } }) }
-                })
-            }
-        }
-        ActionButton("Tümünü göster", { hidden = hidden.filterNot { it.startsWith(kind.name + ":") }.toSet(); Prefs.setHiddenCats(ctx, hidden); version++ })
-    }
-}
-
-@Composable
-private fun CategoryCard(name: String, id: String, selected: String, onClick: () -> Unit, requester: FocusRequester? = null) {
-    FocusCard(onClick, Modifier.fillMaxWidth().padding(bottom = 6.dp), requester) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (selected == id) Box(Modifier.width(3.dp).height(22.dp).background(Cyan))
-            Spacer(Modifier.width(9.dp))
-            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (selected == id) Cyan else Color.White)
-        }
-    }
-}
-
-@Composable
-private fun ChannelCard(p: Playlist, item: StreamItem, number: Int, list: List<StreamItem>, onPlayed: () -> Unit = {}) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    FocusCard({ playItem(ctx, p, item, list); onPlayed() }, Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("%03d".format(number), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-            Spacer(Modifier.width(14.dp))
-            AsyncImage(model = item.icon, contentDescription = item.name, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF252B34)))
-            Spacer(Modifier.width(14.dp))
-            Column { Text(item.name, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.categoryId, color = Color.Gray, fontSize = 13.sp) }
-        }
-    }
-}
-
-@Composable
-fun SeriesScreen(p: Playlist) { CatalogScreen(p, StreamKind.SERIES) }
+/* ---------- dizi detay ---------- */
 
 @Composable
 fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () -> Unit) {
@@ -514,41 +433,36 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
             seasons = it; season = it.firstOrNull()?.number ?: 1
         }.onFailure { error = it.message ?: "Bölümler yüklenemedi" }
         loading = false
-        first.requestFocus()
+        runCatching { first.requestFocus() }
     }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(.85f).heightIn(max = 680.dp)) {
-            Column(Modifier.padding(24.dp)) {
-                Text(series.name, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(14.dp))
+        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.92f).heightIn(max = 700.dp)) {
+            Column(Modifier.padding(20.dp)) {
+                Text(series.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ActionButton("Kapat", onDismiss, requester = first)
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(seasons, key = { it.number }) { s ->
-                            ActionButton("Sezon ${s.number}", { season = s.number })
-                        }
+                        items(seasons, key = { it.number }) { s -> ActionButton("Sezon ${s.number}", { season = s.number }) }
                     }
                 }
                 if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
-                if (error.isNotBlank()) Column {
-                    Text(error, color = Accent)
-                    ActionButton("Tekrar Dene", { retry++ })
-                }
-                if (!loading && error.isBlank() && seasons.isEmpty()) Text("Bu dizi için bölüm bulunamadı.", modifier = Modifier.padding(20.dp))
-                LazyVerticalGrid(columns = GridCells.Adaptive(180.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
+                if (error.isNotBlank()) { Text(error, color = Accent); ActionButton("Tekrar Dene", { retry++ }) }
+                LazyVerticalGrid(columns = GridCells.Adaptive(170.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
                     val eps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
                     items(eps, key = { it.id }) { ep ->
                         FocusCard({
-                            val intent = Intent(ctx, PlayerActivity::class.java)
-                                .putExtra("url", UrlBuilder.series(p, ep)).putExtra("title", "${series.name} • S${ep.season} B${ep.ep} • ${ep.title}")
+                            ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+                                .putExtra("url", UrlBuilder.series(p, ep)).putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
                                 .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
-                            ctx.startActivity(intent)
-                        }) { Column(Modifier.padding(16.dp)) {
-                            Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 14.sp)
-                            Text(ep.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 8.dp))
+                                .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
+                                .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
+                        }) { Column(Modifier.padding(14.dp)) {
+                            Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 13.sp)
+                            Text(ep.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 6.dp))
                         } }
                     }
                 }
@@ -557,123 +471,128 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     }
 }
 
-@Composable
-fun SettingsScreen(activation: Activation, onLogout: () -> Unit, branding: Branding) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var unlocked by remember { mutableStateOf(false) }
-    if (!unlocked) {
-        PinDialog("Ayarlar") { pin ->
-            if (pin == Prefs.pin(ctx)) { unlocked = true; null } else "Hatalı PIN. Varsayılan PIN: 8876."
-        }
-    } else SettingsContent(ctx, activation, onLogout, branding)
-}
+/* ---------- görüntülenim ---------- */
 
 @Composable
-private fun PinDialog(title: String, onSubmit: (String) -> String?) {
-    var old by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var dismiss by remember { mutableStateOf(false) }
+fun HistoryScreen(p: Playlist) {
+    val ctx = LocalContext.current
+    var items by remember { mutableStateOf(Prefs.history(ctx)) }
+    var sel by remember { mutableStateOf<StreamItem?>(null) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { first.requestFocus() }
-    if (dismiss) return
-    Dialog(onDismissRequest = { dismiss = true }) {
-        Surface(color = BgDark, shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(title, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                BrandedTextField("PIN", old, { old = it }, password = true, requester = first)
-                if (error.isNotBlank()) Text(error, color = Accent)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("Onayla", {
-                        error = onSubmit(old).also { msg ->
-                            if (msg == null) dismiss = true else error = msg
-                        } ?: ""
-                    })
-                    ActionButton("İptal", { dismiss = true })
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val live = items.filter { it.kind == StreamKind.LIVE }
+    val vods = items.filter { it.kind != StreamKind.LIVE }
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Text("Görüntülenim", fontSize = 26.sp, fontWeight = FontWeight.Black) }
+        if (items.isEmpty()) item { Text("Henüz izlenen bir yayın yok.", color = Color.Gray) }
+        if (live.isNotEmpty()) item {
+            Column {
+                Text("Son izlenen kanallar", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(live, key = { _, it -> "h${it.id}" }) { i, ch ->
+                        FocusCard({ playItem(ctx, p, ch) }, Modifier.width(200.dp), if (i == 0) first else null) {
+                            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34)))
+                                Spacer(Modifier.width(10.dp))
+                                Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                            }
+                        }
+                    }
                 }
             }
         }
+        if (vods.isNotEmpty()) item {
+            Column {
+                Text("İzlemeye devam et", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(vods, key = { _, it -> "v${it.kind}${it.id}" }) { _, it ->
+                        Column(Modifier.width(150.dp)) {
+                            PosterCard(it, { sel = it })
+                            ActionButton("× Kaldır", { Prefs.removeHistory(ctx, "${it.kind.name}|${it.id}"); items = Prefs.history(ctx) }, Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+    }
+    sel?.let { s -> MovieDetail(ctx, p, s) { sel = null } }
+}
+
+/* ---------- ayarlar (şifresiz) ---------- */
+
+@Composable
+fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit, branding: Branding) {
+    val ctx = LocalContext.current
+    var showCats by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.width(330.dp).verticalScroll(rememberScrollState())) {
+            Text("Hesap", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            listOf("Üyelik adı" to activation.name, "Kullanıcı adı" to activation.username, "Bitiş tarihi" to formatExpiry(expires),
+                "MAC adresi" to DeviceIdentity.mac(ctx), "Versiyon" to BuildConfig.VERSION_NAME,
+                "Bağlantı türü" to if (activation.type == "xtream") "Xtream Codes" else "M3U",
+                "Panel" to activation.panel, "Aktivasyon API" to Net.base).forEach { (k, v) ->
+                Text(k, color = Color.Gray, fontSize = 13.sp)
+                Text(v.ifBlank { "Belirtilmemiş" }, fontSize = 17.sp, modifier = Modifier.padding(bottom = 10.dp))
+            }
+            ActionButton("Kategorileri düzenle", { showCats = !showCats }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(16.dp))
+            Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Color.Gray, fontSize = 13.sp)
+        }
+        if (showCats) Box(Modifier.weight(1f).fillMaxHeight()) { CategoryManage(ctx) }
     }
 }
 
 @Composable
-private fun SettingsContent(ctx: Context, activation: Activation, onLogout: () -> Unit, branding: Branding) {
-    val unlockedKey = 1
-    var tab by remember { mutableIntStateOf(0) }
-    var changePin by remember { mutableStateOf(false) }
-    val tabs = listOf("Hesap", "Kategoriler", "Şifre Değiştir", "Oynatıcı", "Hakkında")
-    val firstTab = remember { FocusRequester() }
-    LaunchedEffect(unlockedKey) { runCatching { firstTab.requestFocus() } }
-    Column {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            items(tabs) { title -> ActionButton(title, { tab = tabs.indexOf(title) }, requester = if (tabs.indexOf(title) == 0) firstTab else null) }
-        }
-        Spacer(Modifier.height(24.dp))
-        when (tab) {
-            0 -> Column(Modifier.widthIn(max = 620.dp).verticalScroll(rememberScrollState())) {
-                listOf("Üyelik adı" to activation.name, "Bitiş tarihi" to formatExpiry(activation.expires),
-                    "MAC adresi" to DeviceIdentity.mac(ctx), "Versiyon" to BuildConfig.VERSION_NAME,
-                    "Bağlantı türü" to if (activation.type == "xtream") "Xtream Codes" else "M3U",
-                    "Panel" to activation.panel, "Kullanıcı adı" to activation.username,
-                    "Bitiş tarihi" to formatExpiry(activation.expires)).forEach {
-                    FocusCard({}) { Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(it.first, color = Color.LightGray, fontSize = 16.sp)
-                        Text(it.second.ifBlank { "Belirtilmemiş" }, fontSize = 23.sp)
-                    } }
-                }
-                ActionButton("Hesaptan Çıkış Yap", onLogout)
-            }
-            1 -> CategoryManage(ctx)
-            2 -> Column {
-                Text("Ayar ekranı PIN'i", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Mevcut PIN'i değiştirerek uygulama ayarlarını koruyun.", color = Color.LightGray, modifier = Modifier.padding(vertical = 12.dp))
-                val pinReq = remember { FocusRequester() }
-                ActionButton("PIN Değiştir", { changePin = true }, requester = pinReq)
-                LaunchedEffect(tab) { runCatching { pinReq.requestFocus() } }
-            }
-            3 -> Column {
-                Text("Oynatıcı", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text("ExoPlayer / Media3 1.4.1", fontSize = 22.sp, modifier = Modifier.padding(vertical = 12.dp))
-                Text("HLS ve HTTP/HTTPS yayın desteği\nOtomatik oynatma ve hata sonrası tekrar deneme\nCanlı yayın için düşük gecikmeli tampon", lineHeight = 30.sp)
-            }
-            4 -> Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Logo(branding, 72.dp)
-                    Spacer(Modifier.width(18.dp))
-                    Column {
-                        Text(branding.appName, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text("Sürüm ${BuildConfig.VERSION_NAME}", color = Color.LightGray, fontSize = 16.sp)
-                    }
-                }
-                Text("Canlı TV, filmler ve diziler\nXtream Codes ve M3U desteği", fontSize = 19.sp,
-                    lineHeight = 29.sp, modifier = Modifier.padding(vertical = 18.dp))
-                Text("Aktivasyon API: ${Net.base}", color = Color.LightGray, fontSize = 14.sp)
-            }
-        }
+private fun CategoryManage(ctx: Context) {
+    var kind by remember { mutableStateOf(StreamKind.LIVE) }
+    var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
+    var hidden by remember { mutableStateOf(Prefs.hiddenCats(ctx)) }
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(kind) {
+        loading = true
+        val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
+        if (p != null) runCatching { Repo.categories(p, kind) }.onSuccess { cats = it }
+        cats = applyCatPrefs(ctx, kind, cats)
+        loading = false
     }
-    if (changePin && tab == 2) {
-        var new by remember { mutableStateOf("") }
-        var confirm by remember { mutableStateOf("") }
-        var old by remember { mutableStateOf("") }
-        var error by remember { mutableStateOf("") }
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { first.requestFocus() }
-        Dialog(onDismissRequest = { changePin = false }) {
-            Surface(color = BgDark, shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("PIN Değiştir", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    BrandedTextField("Eski PIN", old, { old = it }, password = true, requester = first)
-                    BrandedTextField("Yeni PIN", new, { new = it }, password = true)
-                    BrandedTextField("Yeni PIN tekrar", confirm, { confirm = it }, password = true)
-                    if (error.isNotBlank()) Text(error, color = Accent)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionButton("Kaydet", {
-                            if (old != Prefs.pin(ctx)) error = "Eski PIN hatalı."
-                            else if (new.length < 4) error = "PIN en az 4 karakter olmalı."
-                            else if (new != confirm) error = "Yeni PIN'ler eşleşmiyor."
-                            else { Prefs.setPin(ctx, new); changePin = false }
-                        })
-                        ActionButton("İptal", { changePin = false })
+    Column {
+        Text("Kategorileri gizle / sırala", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+            items(StreamKind.entries.toList()) { k -> ActionButton(if (k == kind) "● " + k.name else k.name, { kind = k }) }
+        }
+        if (loading) CircularProgressIndicator(color = Cyan)
+        LazyColumn(Modifier.fillMaxHeight()) {
+            itemsIndexed(cats, key = { _, it -> it.id }) { i, c ->
+                val k = catKey(kind, c)
+                val isHidden = hidden.contains(k)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    FocusCard({
+                        hidden = if (isHidden) hidden - k else hidden + k
+                        Prefs.setHiddenCats(ctx, hidden)
+                    }, Modifier.weight(1f)) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (isHidden) "☐ " else "☑ ", color = if (isHidden) Color.Gray else Cyan, fontSize = 18.sp)
+                            Text(c.name, color = if (isHidden) Color.Gray else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+                    Spacer(Modifier.width(8.dp))
+                    ActionButton("▲", {
+                        if (i > 0) {
+                            val l = cats.toMutableList(); l.add(i - 1, l.removeAt(i)); cats = l
+                            Prefs.setCatOrder(ctx, kind.name, l.map { it.id })
+                        }
+                    })
+                    Spacer(Modifier.width(6.dp))
+                    ActionButton("▼", {
+                        if (i < cats.size - 1) {
+                            val l = cats.toMutableList(); l.add(i + 1, l.removeAt(i)); cats = l
+                            Prefs.setCatOrder(ctx, kind.name, l.map { it.id })
+                        }
+                    })
                 }
             }
         }

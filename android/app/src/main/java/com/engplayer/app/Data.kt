@@ -343,6 +343,8 @@ object Session {
 /** TV kumandasıyla kanal değiştirmek için son açılan canlı kanal listesi. */
 object LiveCache {
     @Volatile var list: List<StreamItem> = emptyList()
+    @Volatile var all: List<StreamItem> = emptyList()
+    @Volatile var cats: List<Category> = emptyList()
     @Volatile var index: Int = -1
     fun step(d: Int): Int {
         if (list.isEmpty()) return -1

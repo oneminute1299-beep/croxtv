@@ -193,24 +193,34 @@ fun PlayerScreen(
             }
         }
 
-        // sağdaki canlı kanal listesi
+        // sağdaki kanal listesi (kategoriler + kanallar)
         if (live && ui.channels.isNotEmpty() && ui.showControls) {
+            var pcat by remember { mutableStateOf("") }
+            val base = LiveCache.all.takeIf { it.isNotEmpty() } ?: ui.channels
+            val list = if (pcat.isBlank()) ui.channels else base.filter { it.categoryId == pcat }
+            val curName = ui.channels.getOrNull(ui.curIndex)?.name
             val state = rememberLazyListState()
-            LaunchedEffect(ui.curIndex) { if (ui.curIndex >= 0) state.scrollToItem(ui.curIndex) }
-            val listReq = remember { FocusRequester() }
-            LazyColumn(state = state, modifier = Modifier.align(Alignment.TopEnd).padding(top = 86.dp, end = 16.dp).width(330.dp).heightIn(max = 560.dp)
-                .background(Color(0xDD111317), RoundedCornerShape(14.dp)).padding(8.dp)) {
-                itemsIndexed(ui.channels) { i, ch ->
-                    FocusCard({ onPickChannel(i) }, Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                        requester = if (i == ui.curIndex) listReq else null) {
-                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("%03d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(54.dp))
-                            Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LaunchedEffect(list, curName) { list.indexOfFirst { it.name == curName }.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
+            val chReq = remember { FocusRequester() }
+            LaunchedEffect(pcat) { runCatching { chReq.requestFocus() } }
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 14.dp).heightIn(max = 600.dp)
+                .background(Color(0xE6111317), RoundedCornerShape(12.dp)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (LiveCache.cats.isNotEmpty()) LazyColumn(Modifier.width(190.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
+                    items(LiveCache.cats, key = { it.id }) { c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
+                }
+                LazyColumn(state = state, modifier = Modifier.width(290.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    itemsIndexed(list, key = { i, it -> "${it.id}-${i}" }) { i, ch ->
+                        FocusCard({ LiveCache.list = list; LiveCache.index = i; onPickChannel(i) }, Modifier.fillMaxWidth(),
+                            if (i == 0) chReq else null, RoundedCornerShape(6.dp)) {
+                            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("%03d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(46.dp))
+                                Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                            }
                         }
                     }
                 }
             }
-            LaunchedEffect(Unit) { runCatching { listReq.requestFocus() } }
         }
 
         if (showSubMenu) MenuDialog("Altyazı") { close ->
@@ -248,6 +258,14 @@ fun PlayerScreen(
             })
             ActionButton("Ekran modu: " + listOf("Uyarla", "Doldur", "Geril", "Kırp")[resize], { resize = (resize + 1) % 4 })
         }
+    }
+}
+
+@Composable
+private fun SmallCard(text: String, on: Boolean, onClick: () -> Unit) {
+    FocusCard(onClick, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
+        Text(text, color = if (on) Cyan else Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp))
     }
 }
 
