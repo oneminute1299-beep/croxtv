@@ -206,7 +206,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.27", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.28", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -774,6 +774,8 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         }
                         if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
                         if (error.isNotBlank()) { Text(error, color = Accent); ActionButton("Tekrar Dene", { retry++ }) }
+                        if (!loading && error.isBlank() && curEps.isEmpty()) Text("Bu sezonda bölüm bulunamadı. Panelde bu dizi için bölüm yok ya da bölümler başka bir sezonda. Sağ tuşla "Tekrar Dene" kullanabilirsiniz.",
+                            color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
                         LazyVerticalGrid(columns = GridCells.Adaptive(200.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
                             items(curEps, key = { "${it.season}-${it.id}-${it.ep}" }) { ep ->
