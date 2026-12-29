@@ -76,6 +76,8 @@ class PlayerUi {
     var player: ExoPlayer? = null
     /** Oynayan yayın (favori / harici oynatıcı için). */
     var curItem by mutableStateOf<StreamItem?>(null)
+    /** Her tuş basışı/odak değişiminde artar; kumanda gizleme süresi buradan baştan sayar. */
+    var lastAct by mutableIntStateOf(0)
     fun seek(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
 }
 
@@ -172,9 +174,10 @@ fun PlayerScreen(
     // 5 sn hareketsizlikte otomatik gizlenir (kategori listesi açıkken gizlenmez)
     // kanal değişince (CH+/- ya da seçim) hızlı panel ve liste kapanır
     LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
-    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, showSubMenu, showTrackMenu, ui.channelMenuFor) {
+    // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
+    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, ui.lastAct, showSubMenu, showTrackMenu, ui.channelMenuFor) {
         if (ui.showControls && !ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
-            delay(if (ui.infoOnly) 3500 else 5000)
+            delay(if (ui.infoOnly) 5000 else 5000)
             if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
         }
     }
@@ -238,7 +241,8 @@ fun PlayerScreen(
             val curItem = ui.curItem
             var favOn by remember { mutableStateOf(false) }
             LaunchedEffect(ui.curIndex, curItem) { favOn = curItem != null && Prefs.isFav(ctx, curItem) }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 16.dp, vertical = 6.dp)
+                .onFocusChanged { ui.lastAct++ }) {
                 if (!live && dur > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(fmt(pos), color = Color.White, fontSize = 13.sp)
@@ -249,7 +253,7 @@ fun PlayerScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play() }, playReq)
+                    SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play(); ui.lastAct++ }, playReq, { ui.lastAct++ })
                     if (live && ui.channels.isNotEmpty()) SmallBtn("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
                     else { SmallBtn("⏪ -30sn", { ui.seek(-30000) }); SmallBtn("⏪ -1dk", { ui.seek(-60000) }) }
                     if (live && ui.channels.isNotEmpty()) SmallBtn("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
@@ -259,7 +263,7 @@ fun PlayerScreen(
                         speed = n[(n.indexOf(speed) + 1).mod(n.size)]
                         player.setPlaybackSpeed(speed)
                     })
-                    SmallBtn(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", {
+                    SmallBtn(if (favOn) "★ Favoriden Çıkar" else "★ Favoriye Ekle", { ui.lastAct++; 
                         curItem?.let { Prefs.toggleFavItem(ctx, it); favOn = Prefs.isFav(ctx, it)
                             android.widget.Toast.makeText(ctx, if (Prefs.isFav(ctx, it)) "★ Favorilere eklendi" else "Favoriden çıkarıldı", android.widget.Toast.LENGTH_SHORT).show() }
                     })
@@ -480,12 +484,12 @@ fun PlayerScreen(
 
 /** Oynatıcı alt şeridi için küçük buton. */
 @Composable
-private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null) {
+private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null, act: () -> Unit = {}) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).clip(shape)
         .background(if (f) Color(0xFF172A33) else Color(0x40FFFFFF)).border(2.dp, if (f) Cyan else Color.Transparent, shape)
-        .clickable(onClick = onClick).onFocusChanged { f = it.isFocused }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+        .onKeyEvent { act(); false }.clickable(onClick = onClick).onFocusChanged { f = it.isFocused; if (it.isFocused) act() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }

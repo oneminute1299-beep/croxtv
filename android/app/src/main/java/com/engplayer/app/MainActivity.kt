@@ -206,6 +206,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (ui.showControls) ui.lastAct++
         val live = intent.getBooleanExtra("live", false)
         if (live) {
             when (keyCode) {
