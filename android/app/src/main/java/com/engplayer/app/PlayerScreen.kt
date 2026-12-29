@@ -108,7 +108,8 @@ fun PlayerScreen(
             })
         }
     }
-    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; player.release() } }
+    // oynatıcıdan çıkılınca bağlantı HEMEN kesilir (panelle takılı kalmaz)
+    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; runCatching { player.stop(); player.clearMediaItems(); player.release() } } }
     // -1 = kapalı, -2 = gömülü, >=0 = harici altyazı
     var subSel by remember { mutableIntStateOf(-1) }
     val subFiles = remember(subtitleUrls) { subtitleUrls.mapIndexed { i, (_, u) -> u to downloadSub(ctx, u, i) }.filter { it.second != null } }
@@ -116,6 +117,8 @@ fun PlayerScreen(
         if (url.isBlank()) { error = "Geçersiz yayın adresi"; return@LaunchedEffect }
         if (retryKey > 0) delay(1500)
         if (retryKey == 0) retryCount = 0
+        // kanal/film değişince eski yayının bağlantısı hemen kesilir (eski kanal takılı kalmasın)
+        if (player.currentMediaItem != null) { runCatching { player.stop(); player.clearMediaItems() } }
         val resumeAt = player.currentPosition
         val b = MediaItem.Builder().setUri(url).setMimeType(
             if (url.contains(".m3u8", true) || url.contains("type=m3u", true)) MimeTypes.APPLICATION_M3U8 else null)

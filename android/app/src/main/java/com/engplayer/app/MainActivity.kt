@@ -101,8 +101,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Yeni bir yayın açılırken eski oynatıcı tamamen kapatılır (arka planda çift ses/oynatma olmasın). */
     fun stopHard() {
-        runCatching { ui.player?.pause() }
-        runCatching { ui.player?.stop() }
+        releaseNow()
         Prefs.setResumeLast(this, false)
         ui.showControls = false; ui.overlay = false; ui.quickPanel = false
         finish()
@@ -291,8 +290,18 @@ class PlayerActivity : ComponentActivity() {
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */
     fun exitByUser() {
         Prefs.setResumeLast(this, false)
+        releaseNow()
         finish()
     }
+
+    /** Oynatıcıyı ve panele açık olan bağlantıları hemen kapat. */
+    private fun releaseNow() {
+        val pl = ui.player ?: return
+        ui.player = null
+        runCatching { pl.stop(); pl.clearMediaItems(); pl.release() }
+    }
+
+    override fun onDestroy() { releaseNow(); super.onDestroy() }
 
     // Arka plana alınınca: varsayılan olarak yayın durur ve uygulama kapanır (panelde takılı kalmaz).
     // Ayarlardan "Arka planda oynatmayı sürdür" açıksa yayın devam eder ve geri girince aktif olur.
@@ -303,6 +312,7 @@ class PlayerActivity : ComponentActivity() {
             Prefs.setResumeLast(this, true)
         } else {
             ui.player?.pause()
+            releaseNow()
             finish()
         }
     }
