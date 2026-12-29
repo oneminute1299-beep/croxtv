@@ -447,6 +447,9 @@ object UrlBuilder {
     fun movie(p: Playlist, s: StreamItem) =
         "${clean(p.server)}/movie/${credential(p.username)}/${credential(p.password)}/${s.id}.${s.ext.ifBlank { "mp4" }}"
 
+    fun seriesExt(p: Playlist, ep: Episode, ext: String) =
+        "${clean(p.server)}/series/${credential(p.username)}/${credential(p.password)}/${ep.id}.$ext"
+
     fun series(p: Playlist, ep: Episode) =
         "${clean(p.server)}/series/${credential(p.username)}/${credential(p.password)}/${ep.id}.${ep.ext.ifBlank { "mp4" }}"
 }

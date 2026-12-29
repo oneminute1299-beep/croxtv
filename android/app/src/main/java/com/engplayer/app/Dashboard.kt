@@ -206,7 +206,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.29", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.30", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -230,7 +230,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     }
     if (Prefs.deviceType(ctx).isBlank()) DeviceTypeDialog { t -> Prefs.setDeviceType(ctx, t) }
     if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }) { showChannels = false }
-    if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false })
+    if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false }, when (nav) { NavItem.LIVE -> StreamKind.LIVE; NavItem.MOVIES -> StreamKind.MOVIE; NavItem.SERIES -> StreamKind.SERIES; else -> null })
     if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
 }
 
@@ -498,9 +498,10 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
 /* ---------- arama (canlı / film / dizi) ---------- */
 
 @Composable
-fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
+fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = StreamKind.LIVE) {
     val ctx = LocalContext.current
-    var kind by remember { mutableStateOf<StreamKind?>(null) } // null = Tümü (canlı + dizi + film)
+    // hangi bölümden açıldıysa o bölümde aranır; null = Tümü (canlı + dizi + film)
+    var kind by remember { mutableStateOf<StreamKind?>(startKind) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -537,10 +538,11 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionButton((if (kind == null) "● " else "") + "Tümü", { kind = null })
                     ActionButton((if (kind == StreamKind.LIVE) "● " else "") + "Canlı", { kind = StreamKind.LIVE })
                     ActionButton((if (kind == StreamKind.MOVIE) "● " else "") + "Filmler", { kind = StreamKind.MOVIE })
                     ActionButton((if (kind == StreamKind.SERIES) "● " else "") + "Diziler", { kind = StreamKind.SERIES })
+                    Spacer(Modifier.weight(1f))
+                    ActionButton((if (kind == null) "● " else "") + "Tümü", { kind = null })
                 }
                 Spacer(Modifier.height(10.dp))
                 BrandedTextField("Kanal / film / dizi adı", query, { query = it }, placeholder = "ör. TRT, bein, Yargı", requester = fieldReq)
@@ -786,7 +788,9 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                                     ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
                                         .putExtra("startMs", epPos)
                                         .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
-                                        .putExtra("url", UrlBuilder.series(p, ep)).putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
+                                        .putExtra("url", UrlBuilder.series(p, ep))
+                                        .putExtra("urlA", UrlBuilder.seriesExt(p, ep, "m3u8")).putExtra("urlB", UrlBuilder.seriesExt(p, ep, "mp4")).putExtra("urlC", UrlBuilder.seriesExt(p, ep, "mkv"))
+                                        .putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
                                         .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
                                         .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
                                         .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))

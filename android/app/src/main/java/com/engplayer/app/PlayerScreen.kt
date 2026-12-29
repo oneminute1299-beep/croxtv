@@ -93,7 +93,7 @@ class PlayerUi {
 fun PlayerScreen(
     ui: PlayerUi, url: String, title: String, category: String, logo: String, live: Boolean,
     epg: String, clock: String, onPickChannel: (Int) -> Unit, onPickItem: (StreamItem) -> Unit, onExternal: (StreamItem) -> Unit,
-    subtitleUrls: List<Pair<String, String>>
+    subtitleUrls: List<Pair<String, String>>, onGiveUp: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     var error by remember { mutableStateOf("") }
@@ -109,7 +109,7 @@ fun PlayerScreen(
                 override fun onPlayerError(e: PlaybackException) {
                     error = if (live) "Yayın yeniden bağlanıyor..." else "Yayın oynatılamadı: ${e.message}"
                     if (live || latestRetry.value < 3) { retryCount++; retryKey++ }
-                    else error = "Yayın oynatılamadı. Bağlantınızı veya yayın adresini kontrol edin."
+                    else onGiveUp()
                 }
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_READY || state == Player.STATE_BUFFERING) error = ""

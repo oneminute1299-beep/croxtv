@@ -142,8 +142,12 @@ class PlayerActivity : ComponentActivity() {
                 var now by remember { mutableStateOf(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())) }
                 var epg by remember { mutableStateOf("") }
                 var subtitles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+                var error by remember { mutableStateOf("") }
                 var extraTitle by remember { mutableStateOf(intent.getStringExtra("title") ?: "Yayın") }
-                var extraUrl by remember { mutableStateOf(intent.getStringExtra("url") ?: "") }
+                // bölüm uzantısı farklıysa (mp4/m3u8/mkv…) sırayla yedek adresler denenir
+                val altUrls = listOf("url", "urlA", "urlB", "urlC").mapNotNull { intent.getStringExtra(it)?.takeIf { u -> u.isNotBlank() } }.distinct()
+                var altIdx by remember { mutableIntStateOf(0) }
+                var extraUrl by remember { mutableStateOf(altUrls.firstOrNull() ?: "") }
                 var extraLogo by remember { mutableStateOf(intent.getStringExtra("logo") ?: "") }
                 var extraStream by remember { mutableLongStateOf(streamId) }
                 val category = intent.getStringExtra("category") ?: ""
@@ -201,7 +205,11 @@ class PlayerActivity : ComponentActivity() {
                             .setDataAndType(android.net.Uri.parse(ch.url.ifBlank { UrlBuilder.live(p, ch) }), "video/*")
                             .putExtra("title", ch.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     } },
-                    subtitleUrls = subtitles)
+                    subtitleUrls = subtitles,
+                    onGiveUp = {
+                        if (altIdx + 1 < altUrls.size) { altIdx++; error = ""; extraUrl = altUrls[altIdx] }
+                        else error = "Yayın oynatılamadı. Bağlantınızı veya yayın adresini kontrol edin."
+                    })
             }
         }
     }
