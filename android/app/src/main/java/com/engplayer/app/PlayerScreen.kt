@@ -177,7 +177,7 @@ fun PlayerScreen(
     // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
     LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, ui.lastAct, showSubMenu, showTrackMenu, ui.channelMenuFor) {
         if (ui.showControls && !ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
-            delay(if (ui.infoOnly || live) 5000 else 10000)
+            delay(if (ui.infoOnly || live) 5000 else 15000)
             if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
         }
     }
