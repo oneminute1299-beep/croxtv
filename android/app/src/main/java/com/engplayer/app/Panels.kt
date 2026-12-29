@@ -67,7 +67,7 @@ object Panels {
         return map[k] ?: fallback
     }
 
-    private fun itemsOf(p: Playlist, kind: StreamKind): List<StreamItem> =
+    private suspend fun itemsOf(p: Playlist, kind: StreamKind): List<StreamItem> =
         if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind)
 
     /** Birleşik modda film/dizi listesi (önbellekli). */
