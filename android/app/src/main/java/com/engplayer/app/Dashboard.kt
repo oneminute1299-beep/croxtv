@@ -748,9 +748,17 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                     Spacer(Modifier.width(8.dp))
                     MiniBtn("Kapat", onDismiss)
                     if (plot.length > 160) { Spacer(Modifier.width(8.dp)); MiniBtn(if (showFull) "Özeti kısalt" else "Özetin tamamı", { showFull = !showFull }) }
-                    Spacer(Modifier.width(12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(seasons, key = { it.number }) { s -> MiniBtn("Sezon ${s.number}", { season = s.number }) }
+                }
+                if (seasons.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sezonlar:", color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                            items(seasons, key = { it.number }) { s ->
+                                val on = season == s.number
+                                MiniBtn((if (on) "● " else "") + "${s.number}. Sezon", { season = s.number })
+                            }
+                        }
                     }
                 }
                 if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }

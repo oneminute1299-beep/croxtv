@@ -177,7 +177,7 @@ fun PlayerScreen(
     // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
     LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, ui.lastAct, showSubMenu, showTrackMenu, ui.channelMenuFor) {
         if (ui.showControls && !ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
-            delay(if (ui.infoOnly) 5000 else 5000)
+            delay(if (ui.infoOnly || live) 5000 else 10000)
             if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
         }
     }
@@ -489,7 +489,7 @@ private fun SmallBtn(text: String, onClick: () -> Unit, requester: FocusRequeste
     val shape = RoundedCornerShape(8.dp)
     Box((if (requester != null) Modifier.focusRequester(requester) else Modifier).clip(shape)
         .background(if (f) Color(0xFF172A33) else Color(0x40FFFFFF)).border(2.dp, if (f) Cyan else Color.Transparent, shape)
-        .onKeyEvent { act(); false }.clickable(onClick = onClick).onFocusChanged { f = it.isFocused; if (it.isFocused) act() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+        .onKeyEvent { act(); false }.clickable { act(); onClick() }.onFocusChanged { f = it.isFocused; if (it.isFocused) act() }.padding(horizontal = 13.dp, vertical = 9.dp)) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
