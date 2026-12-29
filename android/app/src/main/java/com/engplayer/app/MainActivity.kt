@@ -218,7 +218,15 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 // canlıda ORTA (OK): doğrudan kanal listesi, alt butonlar çıkmaz
                 if (!ui.overlay && live) { ui.overlay = true; ui.showControls = false; ui.infoOnly = false; ui.quickPanel = false; return true }
+                // film/dizi: 1. OK kumandayı açar, 2. OK oynat/durdur yapar ve kumandayı kapatır
                 if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false; return true }
+                if (!ui.overlay && !ui.quickPanel && event?.repeatCount == 0) {
+                    val p = ui.player ?: return true
+                    if (p.isPlaying) p.pause() else p.play()
+                    ui.showControls = false
+                    android.widget.Toast.makeText(this, if (p.isPlaying) "▶ Oynatılıyor" else "⏸ Duraklatıldı", android.widget.Toast.LENGTH_SHORT).show()
+                    return true
+                }
             }
             // canlıda ▲▼/bilgi: doğrudan kanal listesi; film/dizide kontrolleri aç
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO ->
