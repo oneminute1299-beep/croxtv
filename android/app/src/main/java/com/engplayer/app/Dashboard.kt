@@ -665,6 +665,7 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
     }
 }
 
+@Composable
 fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAccount: () -> Unit) {
     val ctx = LocalContext.current
     var accounts by remember { mutableStateOf(Prefs.accounts(ctx)) }
