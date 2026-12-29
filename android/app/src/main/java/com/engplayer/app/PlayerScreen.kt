@@ -250,6 +250,8 @@ fun PlayerScreen(
                         speed = n[(n.indexOf(speed) + 1).mod(n.size)]
                         player.setPlaybackSpeed(speed)
                     })
+                    // ana ekrana dön (oynatıcıyı kapat, menüye geri dön)
+                    ActionButton("⌂ Ana Sayfa", { (ctx as? PlayerActivity)?.exitByUser() })
                     ActionButton(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
                     if (live) ActionButton(if (ui.overlay) "⛶ Tam Ekran" else "☰ Liste (OK)", { ui.overlay = !ui.overlay; ui.showControls = true })
                     ActionButton("Altyazı", { showSubMenu = true })
