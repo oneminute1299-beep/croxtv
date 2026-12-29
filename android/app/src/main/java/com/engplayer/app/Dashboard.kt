@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -484,8 +485,14 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
         loading = false
         runCatching { first.requestFocus() }
     }
-    val filtered = remember(items, selected, pf) {
+    val favs = Prefs.favIds(ctx)
+    val shown = remember(items, selected, pf) {
         items.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selected.isBlank() || it.categoryId == selected) }
+    }
+    // favoriler listenin en üstünde ayrı gösterilir; "★ Favorilerim" seçilirse yalnız favoriler
+    val favShown = remember(shown, favs) { shown.filter { "${it.kind}-${it.id}" in favs } }
+    val filtered = remember(shown, favShown, selected) {
+        if (selected == FAV_CAT) favShown else favShown + shown.filterNot { "${it.kind}-${it.id}" in favs }
     }
     val title = if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER"
     val catW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
@@ -493,7 +500,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
         Column(Modifier.width(catW).fillMaxHeight()) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
             LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                item { CatRow("Tümü", "", selected, { selected = "" }, first) }
+                item { CatRow("★ Favorilerim (${favShown.size})", FAV_CAT, selected, { selected = FAV_CAT }, first) }
+                item { CatRow("Tümü", "", selected, { selected = "" }) }
                 items(categories, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }) }
             }
         }
@@ -509,8 +517,13 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
             }
             LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize().padding(start = 4.dp)) {
-                items(filtered, key = { "${it.id}-${it.url}" }) { item ->
-                    PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item })
+                itemsIndexed(filtered, key = { i, it -> "${it.id}-${it.url}-$i" }) { i, item ->
+                    Box {
+                        PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item })
+                        if (i < favShown.size && selected != FAV_CAT)
+                            Text("★ Favoriler", color = Color(0xFF171B21), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
                 }
             }
         }
