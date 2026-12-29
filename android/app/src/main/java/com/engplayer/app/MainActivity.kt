@@ -134,6 +134,12 @@ class PlayerActivity : ComponentActivity() {
                     val ch = ui.channels.getOrNull(ui.curIndex) ?: return@LaunchedEffect
                     extraTitle = ch.name; extraLogo = ch.icon; extraStream = ch.id
                     extraUrl = ch.url.ifBlank { UrlBuilder.live(p, ch) }
+                    // her izlenen kanal "Son 10 Kanal" için kaydedilir
+                    if (ch.id != 0L) {
+                        ui.recent.removeAll { it.id == ch.id }; ui.recent.add(0, ch)
+                        if (ui.recent.size > 20) while (ui.recent.size > 20) ui.recent.removeAt(ui.recent.size - 1)
+                        runCatching { Prefs.addHistory(this@PlayerActivity, ch.copy(url = extraUrl), extraUrl) }
+                    }
                 }
                 LaunchedEffect(live, extraStream) {
                     if (live && xtream && extraStream != 0L) {

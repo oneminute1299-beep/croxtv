@@ -69,6 +69,8 @@ class PlayerUi {
     var channelMenuFor by mutableStateOf<StreamItem?>(null)
     var curIndex by mutableStateOf(-1)
     var channels: List<StreamItem> = emptyList()
+    /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
+    val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
     var player: ExoPlayer? = null
     fun seek(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
 }
@@ -289,9 +291,9 @@ fun PlayerScreen(
             LaunchedEffect(ui.quickPanel, ui.curIndex) {
                 if (ui.quickPanel) {
                     favs = Prefs.favItems(ctx).filter { it.kind == StreamKind.LIVE }
-                    val curId = ui.channels.getOrNull(ui.curIndex)?.id
-                    recent = (listOfNotNull(ui.channels.getOrNull(ui.curIndex)) + Prefs.history(ctx).filter { it.kind == StreamKind.LIVE && it.id != curId })
-                        .distinctBy { it.id }.take(10)
+                    val cur = ui.channels.getOrNull(ui.curIndex)
+                    recent = (listOfNotNull(cur) + ui.recent.toList() + Prefs.history(ctx).filter { it.kind == StreamKind.LIVE })
+                        .distinctBy { it.id }.filter { it.id != cur?.id }.take(10)
                 }
             }
             val qpFirst = remember { FocusRequester() }
