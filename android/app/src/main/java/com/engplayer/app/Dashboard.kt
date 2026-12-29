@@ -206,7 +206,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.23", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.24", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -500,7 +500,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
 @Composable
 fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var kind by remember { mutableStateOf(StreamKind.LIVE) }
+    var kind by remember { mutableStateOf<StreamKind?>(null) } // null = Tümü (canlı + dizi + film)
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -508,16 +508,28 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { delay(100); runCatching { fieldReq.requestFocus() } }
     // listeler tür başına bellekte tutulur (canlı zaten önceden yüklenmiş olabilir)
     val cache = remember { mutableStateMapOf<StreamKind, List<StreamItem>>() }
-    if (kind == StreamKind.LIVE && LiveCache.all.isNotEmpty()) cache[StreamKind.LIVE] = LiveCache.all
+    if (LiveCache.all.isNotEmpty()) cache[StreamKind.LIVE] = LiveCache.all
     LaunchedEffect(kind) {
-        if (cache[kind].isNullOrEmpty()) {
+        val k0 = kind
+        if (k0 != null) {
+            if (cache[k0].isNullOrEmpty()) {
+                loading = true; error = ""
+                runCatching { kindItems(p, k0) }.onSuccess { cache[k0] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
+                loading = false
+            }
+        } else if (StreamKind.values().any { cache[it].isNullOrEmpty() }) {
+            // Tümü: eksik listeler (dizi + film) paralel indirilir
             loading = true; error = ""
-            runCatching { kindItems(p, kind) }.onSuccess { cache[kind] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
+            coroutineScope {
+                StreamKind.values().map { k -> async {
+                    if (cache[k].isNullOrEmpty()) runCatching { kindItems(p, k) }.onSuccess { cache[k] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
+                } }.forEach { it.await() }
+            }
             loading = false
         }
     }
     val q = query.trim().lowercase()
-    val all = cache[kind].orEmpty()
+    val all = if (kind == null) listOf(StreamKind.LIVE, StreamKind.SERIES, StreamKind.MOVIE).flatMap { cache[it].orEmpty() } else cache[kind].orEmpty()
     val results = remember(q, all) { if (q.isBlank()) emptyList() else all.filter { it.name.lowercase().contains(q) }.take(200) }
     var movie by remember { mutableStateOf<StreamItem?>(null) }
     var series by remember { mutableStateOf<StreamItem?>(null) }
@@ -525,6 +537,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton((if (kind == null) "● " else "") + "Tümü", { kind = null })
                     ActionButton((if (kind == StreamKind.LIVE) "● " else "") + "Canlı", { kind = StreamKind.LIVE })
                     ActionButton((if (kind == StreamKind.MOVIE) "● " else "") + "Filmler", { kind = StreamKind.MOVIE })
                     ActionButton((if (kind == StreamKind.SERIES) "● " else "") + "Diziler", { kind = StreamKind.SERIES })
@@ -552,7 +565,9 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
                                 if (item.icon.isNotBlank()) AsyncImage(model = item.icon, contentDescription = null,
                                     modifier = Modifier.size(38.dp).clip(RoundedCornerShape(4.dp)))
                                 Spacer(Modifier.width(10.dp))
-                                Text(item.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
+                                    color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
