@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -202,7 +203,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.9", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.10", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -504,50 +505,55 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = BgDark, shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(.96f).fillMaxHeight(.92f)) {
-            Column(Modifier.fillMaxSize().padding(18.dp)) {
-                // ÜST: poster + başlık/bilgiler
-                Row(Modifier.heightIn(max = 300.dp)) {
+            Column(Modifier.fillMaxSize().padding(14.dp)) {
+                // ÜST: poster + başlık/bilgiler (kısa, butonlara yer kalsın)
+                Row {
                     AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: movie.icon, contentDescription = movie.name,
-                        contentScale = ContentScale.Crop, modifier = Modifier.width(170.dp).aspectRatio(.68f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF252B34)))
-                    Spacer(Modifier.width(18.dp))
+                        contentScale = ContentScale.Crop, modifier = Modifier.width(130.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(movie.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val sub = listOf(info["releasedate"], info["genre"], info["country"], info["duration"]).filter { !it.isNullOrBlank() }
-                        if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp))
-                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 14.sp, color = Color.LightGray,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 13.sp, color = Color.LightGray,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text(movie.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        val sub = listOf(info["releasedate"], info["genre"], info["duration"]).filter { !it.isNullOrBlank() }
+                        if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp))
+                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Color.LightGray,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
-                // BUTONLAR: her zaman görünür (kaydırma yok)
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // KONU: kalan alanı alır, kayar
+                Text(info["plot"].orEmpty().ifBlank { "" }, fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp))
+                // BUTONLAR: her zaman görünür
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     val mm = "%d:%02d".format(resume / 60000, resume / 1000 % 60)
                     if (resume > 0) {
-                        ActionButton("▶ Devam et ($mm)", { onDismiss(); playItem(ctx, p, movie, startMs = resume) }, requester = first)
-                        ActionButton("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) })
+                        MiniBtn("▶ Devam et ($mm)", { onDismiss(); playItem(ctx, p, movie, startMs = resume) }, requester = first)
+                        MiniBtn("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) })
                     } else {
-                        ActionButton("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
+                        MiniBtn("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
                     }
-                    ActionButton(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
+                    MiniBtn(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
                         Prefs.toggleFavItem(ctx, movie); favs = Prefs.favIds(ctx)
                     })
-                    ActionButton("Kapat", onDismiss)
+                    MiniBtn("Kapat", onDismiss)
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
-                    ActionButton("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    MiniBtn("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
+                    MiniBtn("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
                 }
-                // ALT: konu (yalnız bu kısım kayar)
-                Spacer(Modifier.height(12.dp))
-                Text("Konu", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(info["plot"].orEmpty().ifBlank { "Açıklama yok." }, fontSize = 15.sp, lineHeight = 22.sp,
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun MiniBtn(text: String, onClick: () -> Unit, requester: FocusRequester? = null) {
+    FocusCard(onClick, Modifier, requester, RoundedCornerShape(8.dp)) {
+        Text(text, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
 }
 
