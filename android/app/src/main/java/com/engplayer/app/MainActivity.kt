@@ -183,17 +183,19 @@ class PlayerActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     // kaldığı yerden devam
                     val start = intent.getLongExtra("startMs", 0L)
-                    if (!live && start > 0) {
-                        while (ui.player?.playbackState != Player.STATE_READY) kotlinx.coroutines.delay(300)
-                        ui.player?.seekTo(start)
-                    }
+                    if (live || start <= 0) { ui.resumed = true; return@LaunchedEffect }
+                    var waited = 0
+                    while (ui.player?.playbackState != Player.STATE_READY && waited < 60000) { kotlinx.coroutines.delay(300); waited += 300 }
+                    ui.player?.seekTo(start)
+                    ui.resumed = true
                 }
                 LaunchedEffect(Unit) {
                     // pozisyonu her 5 sn'de kaydet (film/dizi)
                     if (!live) while (true) {
                         kotlinx.coroutines.delay(5000)
                         val pl = ui.player ?: continue
-                        if (pl.playbackState == Player.STATE_ENDED) Prefs.clearResumePos(this@PlayerActivity, resumeItem) else Prefs.setResumePos(this@PlayerActivity, resumeItem, pl.currentPosition)
+                        if (pl.playbackState == Player.STATE_ENDED) Prefs.clearResumePos(this@PlayerActivity, resumeItem)
+                        else if (ui.resumed && pl.playbackState != Player.STATE_BUFFERING) Prefs.setResumePos(this@PlayerActivity, resumeItem, pl.currentPosition)
                     }
                 }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
@@ -328,7 +330,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (!intent.getBooleanExtra("live", false)) ui.player?.let { Prefs.setResumePos(this, resumeItem, it.currentPosition) }
+        if (!intent.getBooleanExtra("live", false)) ui.player?.let { if (ui.resumed && it.playbackState != Player.STATE_BUFFERING) Prefs.setResumePos(this, resumeItem, it.currentPosition) }
     }
 
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */

@@ -88,7 +88,7 @@ fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>
     intent.putExtra("title", item.name).putExtra("logo", item.icon)
     intent.putExtra("category", item.categoryId).putExtra("kind", item.kind.name).putExtra("streamItemId", item.id).putExtra("icon", item.icon)
     intent.putExtra("live", item.kind == StreamKind.LIVE)
-    if (item.kind != StreamKind.LIVE) intent.putExtra("startMs", startMs)
+    if (item.kind != StreamKind.LIVE) intent.putExtra("startMs", if (startMs > 0) startMs else Prefs.resumePos(ctx, item))
     if (p.type == SourceType.XTREAM) {
         intent.putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password)
         if (item.kind == StreamKind.LIVE) intent.putExtra("streamId", item.id)
@@ -127,6 +127,8 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             .getOrNull()?.takeIf { it.isNotBlank() }?.let { e -> expires = e; Prefs.setActivation(ctx, activation.copy(expires = e)) }
     }
     BackHandler { if (addKey > 0) addKey = 0 else if (nav != NavItem.LIVE) nav = NavItem.LIVE else exit = true }
+    var upd by remember { mutableStateOf<Update.Info?>(null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(6000); runCatching { Update.check(ctx) }.getOrNull()?.let { upd = it } }
 
     var welcome by remember { mutableStateOf("") }
     LaunchedEffect(activation.status) {
@@ -213,7 +215,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.30", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm " + BuildConfig.VERSION_NAME, color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -240,6 +242,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
         }
     }
     if (Prefs.deviceType(ctx).isBlank()) DeviceTypeDialog { t -> Prefs.setDeviceType(ctx, t) }
+    upd?.let { UpdateDialog(it) { upd = null } }
     if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }) { showChannels = false }
     if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false }, when (nav) { NavItem.LIVE -> StreamKind.LIVE; NavItem.MOVIES -> StreamKind.MOVIE; NavItem.SERIES -> StreamKind.SERIES; else -> null })
     if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
@@ -769,7 +772,8 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     val mm = "%d:%02d".format(resume / 60000, resume / 1000 % 60)
                     if (resume > 0) {
                         MiniBtn("▶ Devam et ($mm)", { onDismiss(); playItem(ctx, p, movie, startMs = resume) }, requester = first)
-                        MiniBtn("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) })
+                        MiniBtn("↺ Baştan", { Prefs.clearResumePos(ctx, movie); onDismiss();
+                            Prefs.setResumePos(ctx, movie, -1L); playItem(ctx, p, movie) })
                     } else {
                         MiniBtn("▶ Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
                     }
@@ -995,6 +999,52 @@ fun HistoryScreen(p: Playlist) {
 
 /* ---------- ayarlar (şifresiz) ---------- */
 
+
+/* ---------- güncelleme ---------- */
+
+@Composable
+fun UpdateDialog(info: Update.Info, onLater: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Dialog(onDismissRequest = onLater) {
+        Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 620.dp)) {
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Yeni sürüm hazır: ${info.version}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cyan)
+                Text("Kurulu sürüm: ${Update.currentVersion(ctx)}", color = Color.LightGray, fontSize = 14.sp)
+                Text(info.notes.lineSequence().filter { it.isNotBlank() && !it.trim().startsWith("#") }.take(6).joinToString("\n"),
+                    color = Color.White, fontSize = 14.sp, maxLines = 8)
+                if (busy.isNotBlank()) Text(busy, color = Cyan)
+                if (error.isNotBlank()) Text(error, color = Accent, fontSize = 14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MiniBtn(if (busy.startsWith("İndiriliyor")) busy else "⬆ Şimdi Güncelle", {
+                        if (busy.isNotBlank()) return@MiniBtn
+                        scope.launch {
+                            error = ""
+                            try {
+                                if (!Update.canInstall(ctx)) {
+                                    Update.openInstallSettings(ctx)
+                                    error = "Açılan ekranda bu uygulamaya izin verin, sonra tekrar Güncelle'ye basın."
+                                    return@launch
+                                }
+                                busy = "İndiriliyor %0"
+                                val f = Update.download(ctx, info.apkUrl) { p -> busy = "İndiriliyor %$p" }
+                                busy = ""
+                                Update.install(ctx, f)
+                                onLater()
+                            } catch (e: Exception) { busy = ""; error = "Güncelleme başarısız: " + (e.message ?: "") }
+                        }
+                    }, requester = first)
+                    MiniBtn("Sonra", { Prefs.setUpdDismissed(ctx, info.version); onLater() })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit, branding: Branding, onAddAccount: () -> Unit = onLogout) {
     val ctx = LocalContext.current
@@ -1025,6 +1075,18 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             ActionButton("＋ Hesap Ekle (Manuel / QR)", onAddAccount, Modifier.fillMaxWidth())
             Text("Yeni hesabı manuel (kullanıcı adı/şifre) veya QR ile internet sitesinden ekleyin; eklenen hesap Hesaplarım'da listelenir.",
                 color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+            var updMsg by remember { mutableStateOf("") }
+            var upd by remember { mutableStateOf<Update.Info?>(null) }
+            val updScope = rememberCoroutineScope()
+            ActionButton(if (updMsg.isBlank()) "⟳ Güncelleme Kontrol Et" else updMsg, {
+                updMsg = "Kontrol ediliyor..."
+                updScope.launch {
+                    val i = Update.check(ctx, skipToday = false)
+                    updMsg = if (i == null) "En son sürümdesiniz (${Update.currentVersion(ctx)})" else ""
+                    upd = i
+                }
+            }, Modifier.fillMaxWidth())
+            upd?.let { UpdateDialog(it) { upd = null } }
             ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
             Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Color.Gray, fontSize = 13.sp)

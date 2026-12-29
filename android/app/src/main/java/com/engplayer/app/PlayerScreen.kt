@@ -73,6 +73,8 @@ class PlayerUi {
     var curIndex by mutableStateOf(-1)
     /** Listedeki seçim sırası; aynı numaralı kanal seçilse de yayının yenilenmesini sağlar. */
     var curSeq by mutableIntStateOf(0)
+    /** Film/dizide kaldığı yerden sarma tamamlandı mı (0 konumunun kaydı silmesini önler). */
+    var resumed by mutableStateOf(false)
     /** Kanal listesinde yazılan numara göstergesi. */
     var numIndicator by mutableStateOf("")
     /** Alt butona her dokunuşta artar. */
