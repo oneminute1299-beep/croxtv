@@ -205,9 +205,35 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private var numJob: kotlinx.coroutines.Job? = null
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (ui.showControls) ui.lastAct++
         val live = intent.getBooleanExtra("live", false)
+        // canlıda kumandanın rakam tuşları: numara yaz → o kategorideki o numaralı kanal açılır
+        if (live && event?.repeatCount == 0) {
+            val d = when {
+                keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+                keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+                else -> -1
+            }
+            if (d >= 0) {
+                ui.numIndicator = (ui.numIndicator + d).take(4)
+                numJob?.cancel()
+                numJob = androidx.lifecycle.lifecycleScope.launchWhenStarted {
+                    kotlinx.coroutines.delay(1300)
+                    val n = ui.numIndicator.toIntOrNull() ?: 0
+                    ui.numIndicator = ""
+                    val list = LiveCache.list
+                    val idx = n - 1
+                    if (idx in list.indices) {
+                        ui.channels = list; ui.curIndex = idx; LiveCache.index = idx; ui.curSeq++
+                        ui.overlay = false; ui.infoOnly = true; ui.showControls = true
+                    } else android.widget.Toast.makeText(this@PlayerActivity, "Bu listede $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+        }
         if (live) {
             when (keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_BUTTON_R1 -> return channel(1)
@@ -221,7 +247,7 @@ class PlayerActivity : ComponentActivity() {
                 if (!ui.overlay && live) { ui.overlay = true; ui.showControls = false; ui.infoOnly = false; ui.quickPanel = false; return true }
                 // film/dizi: 1. OK kumandayı açar, 2. OK oynat/durdur yapar ve kumandayı kapatır
                 if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false; return true }
-                if (!ui.overlay && !ui.quickPanel && event?.repeatCount == 0) {
+                if (!live && !ui.overlay && !ui.quickPanel && event?.repeatCount == 0) {
                     val p = ui.player ?: return true
                     if (p.isPlaying) p.pause() else p.play()
                     ui.showControls = false

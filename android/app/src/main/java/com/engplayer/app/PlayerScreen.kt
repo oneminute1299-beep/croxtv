@@ -413,7 +413,7 @@ CompositionLocalProvider(LocalAct provides { ui.lastAct++; ui.actTick++ }) {
                         kc in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> kc - android.view.KeyEvent.KEYCODE_NUMPAD_0
                         else -> -1
                     }
-                    if (e.type == KeyEventType.KeyDown && d >= 0 && e.nativeKeyEvent.repeatCount == 0) { numBuf = (numBuf + d).take(4); true } else false
+                    false // kanal listesi açıkken rakamla atlama yok (tam ekranda yapılır)
                 }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.width(230.dp)) {
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
