@@ -130,6 +130,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 .getOrNull()?.let { welcome = it }
     }
     var showChannels by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     LaunchedEffect(playlist?.id, activation.status) {
         val p = playlist ?: return@LaunchedEffect
         if (activation.status != "active" || LiveCache.all.isNotEmpty()) return@LaunchedEffect
@@ -204,13 +205,14 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.14", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.15", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (welcome.isNotBlank()) welcome else "Hoş geldiniz", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f))
+                if (playlist != null) ActionButton("🔍 Ara", { showSearch = true }, modifier = Modifier.padding(end = 14.dp))
                 Text(clockText(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
                 Text(dateText(), color = Color.LightGray, fontSize = 16.sp)
             }
@@ -227,6 +229,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     }
     if (Prefs.deviceType(ctx).isBlank()) DeviceTypeDialog { t -> Prefs.setDeviceType(ctx, t) }
     if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }) { showChannels = false }
+    if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false })
     if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
 }
 
@@ -488,6 +491,76 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
     }
     movie?.let { m -> MovieDetail(ctx, p, m) { movie = null } }
     series?.let { s -> SeriesDetail(ctx, p, s) { series = null } }
+}
+
+/* ---------- arama (canlı / film / dizi) ---------- */
+
+@Composable
+fun SearchDialog(p: Playlist, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var kind by remember { mutableStateOf(StreamKind.LIVE) }
+    var query by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val fieldReq = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); runCatching { fieldReq.requestFocus() } }
+    // listeler tür başına bellekte tutulur (canlı zaten önceden yüklenmiş olabilir)
+    val cache = remember { mutableStateMapOf<StreamKind, List<StreamItem>>() }
+    if (kind == StreamKind.LIVE && LiveCache.all.isNotEmpty()) cache[StreamKind.LIVE] = LiveCache.all
+    LaunchedEffect(kind) {
+        if (cache[kind].isNullOrEmpty()) {
+            loading = true; error = ""
+            runCatching { kindItems(p, kind) }.onSuccess { cache[kind] = it }.onFailure { error = it.message ?: "Liste yüklenemedi" }
+            loading = false
+        }
+    }
+    val q = query.trim().lowercase()
+    val all = cache[kind].orEmpty()
+    val results = remember(q, all) { if (q.isBlank()) emptyList() else all.filter { it.name.lowercase().contains(q) }.take(200) }
+    var movie by remember { mutableStateOf<StreamItem?>(null) }
+    var series by remember { mutableStateOf<StreamItem?>(null) }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
+            Column(Modifier.padding(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton((if (kind == StreamKind.LIVE) "● " else "") + "Canlı", { kind = StreamKind.LIVE })
+                    ActionButton((if (kind == StreamKind.MOVIE) "● " else "") + "Filmler", { kind = StreamKind.MOVIE })
+                    ActionButton((if (kind == StreamKind.SERIES) "● " else "") + "Diziler", { kind = StreamKind.SERIES })
+                }
+                Spacer(Modifier.height(10.dp))
+                BrandedTextField("Kanal / film / dizi adı", query, { query = it }, placeholder = "ör. TRT, bein, Yargı", requester = fieldReq)
+                Spacer(Modifier.height(10.dp))
+                when {
+                    loading -> Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Liste yükleniyor… (büyük listeler 30–60 sn sürebilir)") }
+                    error.isNotBlank() -> Text("Liste yüklenemedi: $error", color = Accent)
+                    q.isBlank() -> Text("Yazmaya başlayın; kumandayla klavyeden arayın.", color = Color.Gray)
+                    results.isEmpty() -> Text("Sonuç bulunamadı.", color = Color.Gray)
+                    else -> Text("${results.size} sonuç", color = Cyan, fontSize = 14.sp)
+                }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                    items(results, key = { "${it.kind}-${it.id}-${it.url}" }) { item ->
+                        FocusCard({
+                            when (item.kind) {
+                                StreamKind.LIVE -> { onDismiss(); playItem(ctx, p, item, results) }
+                                StreamKind.MOVIE -> movie = item
+                                StreamKind.SERIES -> series = item
+                            }
+                        }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
+                            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (item.icon.isNotBlank()) AsyncImage(model = item.icon, contentDescription = null,
+                                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(4.dp)))
+                                Spacer(Modifier.width(10.dp))
+                                Text(item.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                Row { ActionButton("Kapat", onDismiss) }
+            }
+        }
+    }
+    movie?.let { m -> MovieDetail(ctx, p, m) { movie = null } }
+    series?.let { x -> SeriesDetail(ctx, p, x) { series = null } }
 }
 
 /* ---------- hesaplarım (çoklu hesap geçişi) ---------- */
