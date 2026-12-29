@@ -204,7 +204,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             Spacer(Modifier.weight(1f))
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm 1.13", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Sürüm 1.14", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {

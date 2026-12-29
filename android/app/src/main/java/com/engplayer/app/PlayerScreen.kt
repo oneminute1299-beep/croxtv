@@ -140,6 +140,7 @@ fun PlayerScreen(
     // ekran modu: 0 uyarla, 1 doldur, 2 geril, 3 kırp
     var resize by remember { mutableIntStateOf(0) }
     var showSubMenu by remember { mutableStateOf(false) }
+    var subSize by remember { mutableIntStateOf(1) }
     var showTrackMenu by remember { mutableStateOf(false) }
     BackHandler {
         if (ui.quickPanel) { ui.quickPanel = false }
@@ -161,8 +162,11 @@ fun PlayerScreen(
     // 5 sn hareketsizlikte otomatik gizlenir (kategori listesi açıkken gizlenmez)
     // kanal değişince (CH+/- ya da seçim) hızlı panel ve liste kapanır
     LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
-    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly) {
-        if (ui.showControls && !ui.overlay) { delay(if (ui.infoOnly) 3500 else 5000); if (!ui.overlay && !showSubMenu && !showTrackMenu) ui.showControls = false }
+    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, showSubMenu, showTrackMenu, ui.channelMenuFor) {
+        if (ui.showControls && !ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
+            delay(if (ui.infoOnly) 3500 else 5000)
+            if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
+        }
     }
     // 5 sn sarım göstergesi
     var toastVisible by remember { mutableStateOf(false) }
@@ -174,7 +178,14 @@ fun PlayerScreen(
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 useController = false
             }
-        }, update = { it.player = player; it.resizeMode = resize }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize())
+        }, update = {
+                it.player = player; it.resizeMode = resize
+                it.subtitleView?.let { sv ->
+                    sv.setStyle(androidx.media3.ui.CaptionStyleCompat(Color.WHITE, 0x99000000.toInt(), 0,
+                        androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK))
+                    sv.setFractionalTextSize(listOf(0.05f, 0.065f, 0.085f)[subSize])
+                }
+            }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize())
 
         if (error.isNotBlank()) Text(error, color = Accent, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center).padding(30.dp))
 
@@ -381,7 +392,7 @@ fun PlayerScreen(
         }
 
         ui.channelMenuFor?.let { ch ->
-            MenuDialog("Kanal: ${ch.name}") { close ->
+            MenuDialog("Kanal: ${ch.name}", onClose = { ui.channelMenuFor = null }) { close ->
                 ActionButton("▶  İzle", { close(); ui.overlay = false; ui.showControls = false })
                 ActionButton((if ("LIVE-${ch.id}" in Prefs.favIds(ctx)) "★  Favoriden çıkar" else "☆  Favoriye ekle"), {
                     Prefs.toggleFavItem(ctx, ch)
@@ -393,39 +404,49 @@ fun PlayerScreen(
                 ActionButton("Kapat", { ui.channelMenuFor = null })
             }
         }
-        if (showSubMenu) MenuDialog("Altyazı") { close ->
+        if (showSubMenu) MenuDialog("Altyazı", onClose = { showSubMenu = false }) { close ->
             val hasEmbedded = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT).isNotEmpty()
-            if (hasEmbedded) ActionButton((if (subSel == -2) "✔ " else "") + "Gömülü altyazı", { subSel = -2; close() })
+            if (!hasEmbedded && subFiles.isEmpty()) MenuOption("Bu yayında altyazı yok", "Film/dizinin dosyasında gömülü altyazı ya da harici altyazı bulunamadı.", true) { }
+            if (hasEmbedded) MenuOption("Gömülü altyazı (filmin içinde)", "Dili: " + langName(embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT).firstOrNull()?.first), subSel == -2) { subSel = -2; close() }
             subFiles.forEachIndexed { i, pair ->
                 val lang = subtitleUrls.firstOrNull { it.second == pair.first }?.first ?: "Dil ${i + 1}"
-                ActionButton((if (subSel == i) "✔ " else "") + lang, { subSel = i; close() })
+                MenuOption(langName(lang).ifBlank { lang } + " altyazı", lang, subSel == i) { subSel = i; close() }
             }
-            if (!hasEmbedded && subFiles.isEmpty()) Text("Bu yayında altyazı bulunamadı.", color = Color.LightGray)
-            ActionButton("Altyazı kapalı", { subSel = -1; close() })
+            MenuOption("Altyazı kapalı", on = subSel == -1) { subSel = -1; close() }
+            Text("Altyazı yazı boyutu", color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Küçük", "Orta", "Büyük").forEachIndexed { i, n ->
+                    FocusCard({ subSize = i }, Modifier, null, RoundedCornerShape(10.dp)) {
+                        Text(n, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (subSize == i) Cyan else Color.White,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp))
+                    }
+                }
+            }
         }
-        if (showTrackMenu) MenuDialog("Kalite / Ses") { close ->
+        if (showTrackMenu) MenuDialog("Ses / Kalite", onClose = { showTrackMenu = false }) { close ->
             val audios = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_AUDIO)
-            if (audios.isNotEmpty()) Text("Ses", color = Cyan, fontWeight = FontWeight.Bold)
-            audios.forEach { (name, group) ->
+            Text("SES", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (audios.isEmpty()) Text("Ses bilgisi alınıyor… (tek ses parçası otomatik oynatılıyor)", color = Color.LightGray, fontSize = 14.sp)
+            audios.distinctBy { it.first }.forEach { (name, group) ->
                 val on = player.trackSelectionParameters.overrides.containsKey(group.mediaTrackGroup)
-                ActionButton((if (on) "✔ " else "") + name, {
+                MenuOption(langName(name).ifBlank { "Ses" }, name, on) {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+                        .addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
+                }
+            }
+            Text("GÖRÜNTÜ KALİTESİ", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+            embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_VIDEO).distinctBy { it.first }.forEach { (name, group) ->
+                val on = player.trackSelectionParameters.overrides.containsKey(group.mediaTrackGroup)
+                MenuOption(name, on = on) {
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                         .addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
-                })
+                }
             }
-            val videos = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_VIDEO)
-            if (videos.isNotEmpty()) Text("Görüntü", color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-            videos.forEach { (name, group) ->
-                ActionButton(name, {
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0)).build(); close()
-                })
-            }
-            Text("Otomatik (en yüksek)", color = Color.LightGray, fontSize = 14.sp)
-            ActionButton("Otomatik seç", {
+            MenuOption("Otomatik (en yüksek kalite)", "Sunucunun verdiği en iyi ses ve görüntü", false) {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO).build(); close()
-            })
+            }
             ActionButton("Ekran modu: " + listOf("Uyarla", "Doldur", "Geril", "Kırp")[resize], { resize = (resize + 1) % 4 })
         }
     }
@@ -468,17 +489,49 @@ private fun embeddedTracks(tracks: Tracks?, type: Int): List<Pair<String, Tracks
     }
 
 @Composable
-private fun MenuDialog(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
+private fun MenuDialog(title: String, onClose: () -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(true) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     if (!open) return
-    androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }) {
+    val doClose: () -> Unit = { open = false; onClose() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = doClose) {
         androidx.compose.material3.Surface(color = BgDark, shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(22.dp).widthIn(min = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                content { open = false }
-                ActionButton("Kapat", { open = false }, requester = first)
+            Column(Modifier.padding(22.dp).widthIn(min = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Cyan)
+                content { doClose() }
+                ActionButton("Kapat", doClose, requester = first)
+            }
+        }
+    }
+}
+
+private fun langName(code: String?): String {
+    val c = code.orEmpty().lowercase().substringBefore('-').substringBefore('_')
+    return when (c) {
+        "tr", "tur", "turkish", "türkçe", "turkce" -> "Türkçe"
+        "en", "eng", "english" -> "İngilizce"
+        "de", "ger", "german", "deutsch" -> "Almanca"
+        "ar", "ara", "arabic" -> "Arapça"
+        "ru", "rus" -> "Rusça"
+        "fr", "fre", "fra" -> "Fransızca"
+        "es", "spa" -> "İspanyolca"
+        "it", "ita" -> "İtalyanca"
+        "az", "aze" -> "Azerice"
+        "" -> ""
+        else -> code.orEmpty()
+    }
+}
+
+/** Menüde seçenek satırı: seçili olan ✔ ve vurgulu. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.MenuOption(text: String, sub: String = "", on: Boolean, onClick: () -> Unit) {
+    FocusCard(onClick, Modifier.fillMaxWidth(), null, RoundedCornerShape(10.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (on) "✔ " else "   ", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Column {
+                Text(text, color = if (on) Cyan else Color.White, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                if (sub.isNotBlank()) Text(sub, color = Color.LightGray, fontSize = 13.sp)
             }
         }
     }
