@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val apiBase = file("api_base.txt").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+val apiBase = rootProject.file("api_base.txt").takeIf { it.exists() }?.readText()?.trim()?.takeIf { it.isNotBlank() }
     ?: "https://croxtv-api.example.workers.dev"
 
 android {
