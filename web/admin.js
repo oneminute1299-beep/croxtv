@@ -215,12 +215,19 @@
     const pass = el("input", { type: "password", value: "", placeholder: editing ? "Değişmeyecekse boş bırak" : "", autocomplete: "off" });
     const urlBox = el("div", { hidden: !(editing ? c.type === "m3u" : false) }, field("M3U / M3U8 linki", url));
     const chips = el("div", { class: "chips" });
+    const panelOf = id => panels.find(x => x.id === id);
+    const serverIn = el("input", { type: "text", class: "mono", value: panelOf(panelId)?.server || c?.server || "", placeholder: "http://sunucu-ip:8080", autocomplete: "off" });
     panels.forEach(p => {
-      const b = el("button", { type: "button", class: p.id === panelId ? "on" : "", onclick: () => { panelId = p.id; chips.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); } }, p.name);
+      const b = el("button", { type: "button", class: p.id === panelId ? "on" : "", onclick: () => { panelId = p.id; chips.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); serverIn.value = p.server; } }, p.name);
       chips.append(b);
     });
-    if (!panels.length) chips.append(el("small", { style: "color:var(--warn)" }, 'Önce "Paneller" sekmesinden panel ekleyin.'));
-    const xtBox = el("div", { hidden: type !== "xtream" }, field("Panel", chips), el("div", { class: "row" }, field("Kullanıcı adı", user), field("Şifre", pass)));
+    serverIn.addEventListener("input", () => {
+      const p = panelOf(panelId);
+      if (p && serverIn.value.trim().replace(/\/+$/, "") !== p.server) { panelId = null; chips.querySelectorAll("button").forEach(x => x.classList.remove("on")); }
+    });
+    const xtBox = el("div", { hidden: type !== "xtream" }, field("Panel", chips),
+      field("Sunucu adresi (URL) — panel seçmek yerine doğrudan yazabilirsin", serverIn),
+      el("div", { class: "row" }, field("Kullanıcı adı", user), field("Şifre", pass)));
     const tabs = el("div", { class: "tabs" });
     if (!editing) {
       [["xtream", "Xtream Codes"], ["m3u", "M3U Link"]].forEach(([m, l]) => {
@@ -231,9 +238,22 @@
     const nodes = [field("Kod adı / açıklama", label), tabs, urlBox, xtBox];
     if (!editing) nodes.push(field("Kod", codeIn));
     modal(editing ? "Kodu Düzenle · " + c.code : "Kod Oluştur", nodes, async () => {
+      let server;
+      if (type === "xtream") {
+        server = serverIn.value.trim().replace(/\/+$/, "");
+        if (server && !/^https?:\/\//i.test(server)) return toast("Sunucu adresi http:// ile başlamalı", "err");
+        const cur = panelOf(panelId);
+        if (server && (!cur || cur.server !== server)) {
+          // aynı adres varsa onu kullan, yoksa yeni panel oluştur
+          const rp = await api("/api/admin/panels", { method: "POST", body: JSON.stringify({ name: label.value.trim() || server.replace(/^https?:\/\//, ""), server }) });
+          if (!rp.id) return toast(rp.message || "Panel oluşturulamadı", "err");
+          panelId = rp.id;
+          await refreshPanels();
+        }
+      }
       let r;
       if (editing) {
-        r = await api("/api/admin/codes/" + c.id, { method: "PATCH", body: JSON.stringify({ label: label.value, url: type === "m3u" ? url.value : undefined, username: user.value || undefined, password: pass.value || undefined, panelId: type === "xtream" ? panelId : undefined }) });
+        r = await api("/api/admin/codes/" + c.id, { method: "PATCH", body: JSON.stringify({ label: label.value, url: type === "m3u" ? url.value : undefined, username: type === "xtream" ? user.value || undefined : undefined, password: type === "xtream" ? pass.value || undefined : undefined, panelId: type === "xtream" ? panelId : undefined }) });
       } else if (type === "m3u") {
         r = await api("/api/admin/codes", { method: "POST", body: JSON.stringify({ type: "m3u", label: label.value, url: url.value, code: codeIn.value || undefined }) });
       } else {

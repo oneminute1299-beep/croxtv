@@ -496,13 +496,18 @@ export default {
           const id = Number(match[1]);
           if (m === "PATCH") {
             const b = (await req.json()) as Row;
+            const panel = b.panelId ? await getPanel(env, Number(b.panelId)) : null;
+            if (panel)
+              await env.DB.prepare("UPDATE codes SET panel_id=?, server=?, updated_at=? WHERE id=?").bind(panel.id, panel.server, now(), id).run();
+            if (panel)
+              await env.DB.prepare("UPDATE activations SET server=?, updated_at=? WHERE code_id=?").bind(panel.server, now(), id).run();
             await env.DB
               .prepare(
                 `UPDATE codes SET label=COALESCE(?,label), url=COALESCE(?,url), username=COALESCE(?,username),
-                 password=CASE WHEN ? IS NULL OR ?='••••' THEN password ELSE ? END, panel_id=COALESCE(?,panel_id),
+                 password=CASE WHEN ? IS NULL OR ?='••••' THEN password ELSE ? END,
                  active=COALESCE(?,active), updated_at=? WHERE id=?`
               )
-              .bind(b.label ?? null, b.url ?? null, b.username ?? null, b.password ?? null, b.password ?? null, b.password ?? null, b.panelId ?? null, b.active === undefined ? null : b.active ? 1 : 0, now(), id)
+              .bind(b.label ?? null, b.url ?? null, b.username ?? null, b.password ?? null, b.password ?? null, b.password ?? null, b.active === undefined ? null : b.active ? 1 : 0, now(), id)
               .run();
             return json(env, { ok: true });
           }

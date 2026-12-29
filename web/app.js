@@ -83,19 +83,8 @@
     });
   }).catch(() => toast("Paneller yüklenemedi", "err"));
 
-  // kod kontrolü
-  $("checkCode").addEventListener("click", async () => {
-    const code = $("code").value.trim();
-    if (code.length < 2) return toast("Kod girin", "err");
-    const btn = $("checkCode");
-    btn.disabled = true;
-    const r = await api("/api/code/" + encodeURIComponent(code));
-    btn.disabled = false;
-    if (r.status !== "ok") {
-      state.applied = null;
-      $("codeFound").hidden = true;
-      return toast(r.message || "Kod bulunamadı", "err");
-    }
+  // kod / panel kodu yazılınca otomatik algıla (düğme yok)
+  function applyCode(r) {
     state.applied = r;
     setMode(r.type);
     if (r.type === "xtream") {
@@ -118,6 +107,7 @@
           $("panels").querySelectorAll("button").forEach(x => x.classList.toggle("on", x.textContent === p.name));
         }
       }
+      if (r.needsLogin) $("user").focus();
     } else {
       $("url").value = r.url || "";
     }
@@ -129,17 +119,31 @@
     b.textContent = r.code;
     box.appendChild(b);
     box.appendChild(document.createTextNode((r.label ? r.label + " · " : "") + "Giriş bilgileri aşağıya otomatik geldi."));
-  });
+  }
+  let codeTimer = 0, lastCode = "";
+  async function autoCode() {
+    const code = $("code").value.trim();
+    if (code === lastCode) return;
+    lastCode = code;
+    if (code.length < 2) return;
+    const r = await api("/api/code/" + encodeURIComponent(code));
+    if ($("code").value.trim() !== code) return; // kullanıcı yazmaya devam etti
+    if (r.status !== "ok") {
+      state.applied = null;
+      $("codeFound").hidden = true;
+      return toast(r.message || "Kod bulunamadı", "err");
+    }
+    applyCode(r);
+  }
+  $("code").addEventListener("input", () => { lastCode = ""; clearTimeout(codeTimer); codeTimer = setTimeout(autoCode, 450); });
 
   // panel kodu → sunucu arka planda gelir, müşteri sadece kullanıcı adı/şifre yazar
-  $("checkPanel").addEventListener("click", async () => {
+  async function autoPanel() {
     const pc = $("panelCode").value.trim();
-    if (!pc) return toast("Panel kodu girin", "err");
-    const btn = $("checkPanel");
-    btn.disabled = true;
+    if (!pc) return;
     const r = await api("/api/panel/" + encodeURIComponent(pc));
-    btn.disabled = false;
-    if (r.status !== "ok") return toast(r.message || "Panel kodu bulunamadı", "err");
+    if ($("panelCode").value.trim() !== pc) return;
+    if (r.status !== "ok") { state.panelCode = null; return toast(r.message || "Panel kodu bulunamadı", "err"); }
     setMode("xtream");
     state.panelId = r.id;
     state.panelCode = pc;
@@ -153,8 +157,13 @@
     box.appendChild(b);
     box.appendChild(document.createTextNode(" panel bağlandı · sadece kullanıcı adı ve şifreyi yazın."));
     $("user").focus();
+  }
+  let panelTimer = 0;
+  $("panelCode").addEventListener("input", () => {
+    clearTimeout(panelTimer);
+    if (!state.panelCode) { $("panelFound").hidden = true; $("panelPick").hidden = false; }
+    panelTimer = setTimeout(autoPanel, 450);
   });
-  $("panelCode").addEventListener("input", () => { $("panelFound").hidden = true; state.panelCode = null; $("panelPick").hidden = false; });
 
   // gönder
   $("form").addEventListener("submit", async ev => {
@@ -164,6 +173,14 @@
     if (mac.length !== 17) return toast("MAC adresini tam yazın (AA:BB:CC:DD:EE:FF)", "err");
     if (name.length < 2) return toast("Ad soyad girin", "err");
 
+    if (!$("code").value.trim() ? false : ($("code").value.trim() !== lastCode || !state.applied)) {
+      const c = await api("/api/code/" + encodeURIComponent($("code").value.trim()));
+      if (c.status === "ok") { lastCode = $("code").value.trim(); applyCode(c); } else state.applied = null;
+    }
+    if ($("panelCode").value.trim() && !state.panelCode) {
+      const p = await api("/api/panel/" + encodeURIComponent($("panelCode").value.trim()));
+      if (p.status === "ok") { state.panelCode = $("panelCode").value.trim(); state.panelId = p.id; setMode("xtream"); $("panelPick").hidden = true; }
+    }
     const body = { mac, name };
     if (state.mode === "xtream") {
       if (!state.panelId && !state.applied && !state.panelCode) return toast("Panel seçin veya panel kodu girin", "err");
@@ -201,7 +218,7 @@
     $("success").hidden = true;
     $("code").value = "";
     $("codeFound").hidden = true;
-    state.applied = null;
+    state.applied = null; lastCode = "";
     $("user").value = "";
     $("pass").value = "";
     $("url").value = "";
