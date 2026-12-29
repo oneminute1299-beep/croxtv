@@ -426,7 +426,8 @@ fun PlayerScreen(
                         Text("Panel", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(220.dp).padding(bottom = 6.dp)) {
                             item { Box(Modifier.width(150.dp)) { SmallCard("Tümü", pf.isBlank()) { pf = "" } } }
-                            items(Panels.map.values.toList()) { pl -> val k = Panels.key(pl)
+                            val pls = Panels.map.values.toList()
+                            items(count = pls.size) { idx -> val pl = pls[idx]; val k = Panels.key(pl)
                                 Box(Modifier.width(170.dp)) { SmallCard(Panels.shortName(pl), pf == k) { pf = k } } }
                         }
                     }
