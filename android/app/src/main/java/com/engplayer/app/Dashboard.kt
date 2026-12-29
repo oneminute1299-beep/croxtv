@@ -683,29 +683,59 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     var season by remember { mutableIntStateOf(1) }
     var retry by remember { mutableIntStateOf(0) }
     var fav by remember { mutableStateOf(Prefs.isFav(ctx, series)) }
+    var info by remember { mutableStateOf(mapOf<String, String>()) }
+    var showFull by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     LaunchedEffect(retry) {
         loading = true; error = ""
-        runCatching { Repo.seriesInfo(p, series) }.onSuccess {
+        runCatching {
+            coroutineScope {
+                val m = async { if (p.type == SourceType.XTREAM) runCatching { XtreamClient(p).seriesMeta(series.id) }.getOrDefault(emptyMap()) else emptyMap() }
+                val s = async { Repo.seriesInfo(p, series) }
+                info = m.await(); s.await()
+            }
+        }.onSuccess {
             seasons = it; season = it.firstOrNull()?.number ?: 1
         }.onFailure { error = it.message ?: "Bölümler yüklenemedi" }
         loading = false
         runCatching { first.requestFocus() }
     }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.92f).heightIn(max = 700.dp)) {
-            Column(Modifier.padding(20.dp)) {
-                Text(series.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
+        Surface(color = BgDark, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(.96f).fillMaxHeight(.92f)) {
+            Column(Modifier.fillMaxSize().padding(14.dp)) {
+                // ÜST: poster + başlık/bilgiler (film detayıyla aynı düzen)
+                Row {
+                    AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
+                        contentScale = ContentScale.Crop, modifier = Modifier.width(120.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(series.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
+                        if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp))
+                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Color.LightGray,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                // ÖZET: kısa gösterilir, "Tümünü göster" ile tam metin
+                val plot = info["plot"].orEmpty()
+                if (plot.isNotBlank()) Text(plot, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White,
+                    maxLines = if (showFull) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.heightIn(max = if (showFull) 150.dp else 80.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp))
+                else if (!loading && info.isEmpty()) Text("Özet bilgisi bu dizide yok.", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ActionButton(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
+                    MiniBtn(if (fav) "★ Favoride" else "☆ Favoriye ekle", {
                         Prefs.toggleFavItem(ctx, series); fav = !fav
                     }, requester = first)
                     Spacer(Modifier.width(8.dp))
-                    ActionButton("Kapat", onDismiss)
+                    MiniBtn("Kapat", onDismiss)
+                    if (plot.length > 160) { Spacer(Modifier.width(8.dp)); MiniBtn(if (showFull) "Özeti kısalt" else "Özetin tamamı", { showFull = !showFull }) }
                     Spacer(Modifier.width(12.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(seasons, key = { it.number }) { s -> ActionButton("Sezon ${s.number}", { season = s.number }) }
+                        items(seasons, key = { it.number }) { s -> MiniBtn("Sezon ${s.number}", { season = s.number }) }
                     }
                 }
                 if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }

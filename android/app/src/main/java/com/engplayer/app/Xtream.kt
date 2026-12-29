@@ -155,6 +155,22 @@ class XtreamClient(private val p: Playlist) {
         seasons.sortedBy { it.number }
     }
 
+    /** Dizi bilgileri (film detayındaki gibi): özet, oyuncular, yönetmen, tür, kapak. */
+    suspend fun seriesMeta(seriesId: Long): Map<String, String> = withContext(Dispatchers.IO) {
+        val o = obj(get("$base/player_api.php?$auth&action=get_series_info&series_id=$seriesId"))
+        val i = o.optJSONObject("info") ?: JSONObject()
+        mapOf(
+            "plot" to i.optString("description", i.optString("plot", "")),
+            "director" to i.optString("director", ""),
+            "actors" to i.optString("cast", i.optString("actors", "")),
+            "genre" to i.optString("genre", ""),
+            "releasedate" to i.optString("releaseDate", i.optString("releasedate", "")),
+            "rating" to i.optString("rating", ""),
+            "country" to i.optString("country", ""),
+            "cover" to i.optString("cover", i.optString("movie_image", ""))
+        ).filterValues { it.isNotBlank() && it != "n/a" && it != "0" }
+    }
+
     suspend fun shortEpg(streamId: Long): List<EpgEntry> = withContext(Dispatchers.IO) {
         runCatching {
             val o = obj(get("$base/player_api.php?$auth&action=get_short_epg&stream_id=$streamId&limit=8"))
