@@ -48,6 +48,19 @@ private fun formatExpiry(value: String): String {
 fun streamUrl(p: Playlist, item: StreamItem): String =
     item.url.ifBlank { if (item.kind == StreamKind.LIVE) UrlBuilder.live(p, item) else UrlBuilder.movie(p, item) }
 
+fun download(ctx: Context, url: String, title: String) {
+    runCatching {
+        val ext = url.substringBefore('?').substringAfterLast('.', "mp4").takeIf { it.length in 2..4 } ?: "mp4"
+        val safe = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60)
+        val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+            .setTitle(title).setDescription("CROX TV indirme")
+            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "$safe.$ext")
+        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
+        android.widget.Toast.makeText(ctx, "İndirme başladı: $title", android.widget.Toast.LENGTH_SHORT).show()
+    }.onFailure { android.widget.Toast.makeText(ctx, "İndirilemedi: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+}
+
 private fun playExternal(ctx: Context, url: String, title: String) {
     runCatching {
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), "video/*")
@@ -65,7 +78,7 @@ private fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<Str
         if (item.kind == StreamKind.LIVE) UrlBuilder.live(p, item) else UrlBuilder.movie(p, item)
     })
     intent.putExtra("title", item.name).putExtra("logo", item.icon)
-    intent.putExtra("category", item.categoryId)
+    intent.putExtra("category", item.categoryId).putExtra("kind", item.kind.name).putExtra("streamItemId", item.id).putExtra("icon", item.icon)
     intent.putExtra("live", item.kind == StreamKind.LIVE)
     if (p.type == SourceType.XTREAM) {
         intent.putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password)
@@ -75,7 +88,7 @@ private fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<Str
 }
 
 enum class NavItem(val label: String) {
-    LIVE("Canlı TV"), MOVIES("Filmler"), SERIES("Diziler"), SETTINGS("Ayarlar"), EXIT("Çıkış")
+    LIVE("Canlı TV"), MOVIES("Filmler"), SERIES("Diziler"), HISTORY("Görüntülenim"), SETTINGS("Ayarlar"), EXIT("Çıkış")
 }
 
 @Composable
@@ -120,7 +133,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                             Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(when (item) {
                                     NavItem.LIVE -> Icons.Filled.LiveTv; NavItem.MOVIES -> Icons.Filled.Movie
-                                    NavItem.SERIES -> Icons.Filled.Tv; NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
+                                    NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History; NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
                                 }, null, tint = if (nav == item) Cyan else Color.LightGray)
                                 Spacer(Modifier.width(10.dp))
                                 Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -160,6 +173,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                             NavItem.LIVE -> LiveScreen(p, { showChannels = true })
                             NavItem.MOVIES -> CatalogScreen(p, StreamKind.MOVIE)
                             NavItem.SERIES -> CatalogScreen(p, StreamKind.SERIES)
+                            NavItem.HISTORY -> HistoryScreen(p)
                             NavItem.SETTINGS -> key(unpin) { SettingsScreen(activation, onLogout, branding) }
                             NavItem.EXIT -> Unit
                         }
@@ -250,6 +264,7 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ActionButton("Oynat", { onDismiss(); playItem(ctx, p, movie) }, requester = first)
                         ActionButton("Harici oynatıcı", { onDismiss(); playExternal(ctx, streamUrl(p, movie), movie.name) })
+                        ActionButton("İndir", { download(ctx, streamUrl(p, movie), movie.name) })
                         ActionButton(if (fav) "Favoriden çıkar" else "Favoriye ekle", {
                             favs = if (fav) favs - key else favs + key
                             Prefs.setFavIds(ctx, favs)
@@ -291,6 +306,32 @@ fun LiveScreen(p: Playlist, onOpenChannels: () -> Unit) {
 }
 
 @Composable
+fun HistoryScreen(p: Playlist) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var items by remember { mutableStateOf(Prefs.history(ctx)) }
+    var sel by remember { mutableStateOf<StreamItem?>(null) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Text("Görüntülenim · Son izlenenler", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp))
+    if (items.isEmpty()) { Text("Henüz izlenen bir yayın yok.", color = Color.Gray); return }
+    LazyVerticalGrid(columns = GridCells.Adaptive(170.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
+        items(items, key = { "${it.kind}-${it.id}" }) { item ->
+            Column {
+                PosterCard(item, { sel = item }, requester = if (item == items.first()) first else null)
+                ActionButton("× Kaldır", {
+                    Prefs.removeHistory(ctx, "${item.kind.name}|${item.id}"); items = Prefs.history(ctx)
+                })
+            }
+        }
+    }
+    sel?.let { s ->
+        if (s.kind == StreamKind.MOVIE || s.kind == StreamKind.SERIES) MovieDetail(ctx, p, s) { sel = null }
+        else { playItem(ctx, p, s); sel = null }
+    }
+}
+
+@Composable
 fun CatalogScreen(p: Playlist, kind: StreamKind) {
     if (kind != StreamKind.SERIES) DashboardRows(p)
     Spacer(Modifier.height(30.dp))
@@ -317,7 +358,7 @@ private fun SplitCatalog(p: Playlist, kind: StreamKind, autoClose: (() -> Unit)?
             coroutineScope {
                 val cats = async { Repo.categories(p, kind) }
                 val all = async { kindItems(p, kind) }
-                categories = cats.await(); items = all.await()
+                categories = applyCatPrefs(androidx.compose.ui.platform.LocalContext.current, kind, cats.await()); items = all.await()
             }
         }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
         loading = false
@@ -405,6 +446,66 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                 }
             }
         }
+    }
+}
+
+private fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>): List<Category> {
+    val hidden = Prefs.hiddenCats(ctx)
+    val order = Prefs.catOrder(ctx, kind.name)
+    return cats.filterNot { hidden.contains(catKey(kind, it)) }
+        .sortedBy { c -> order.indexOf(c.id).let { if (it < 0) 9999 else it } }
+}
+private fun catKey(kind: StreamKind, c: Category) = "${kind.name}:${c.id}"
+
+/** Ayarlar > Kategoriler: gizle / göster, yukarı-aşağı sırala. */
+@Composable
+private fun CategoryManage(ctx: Context) {
+    var kind by remember { mutableStateOf(StreamKind.LIVE) }
+    var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
+    var hidden by remember { mutableStateOf(Prefs.hiddenCats(ctx)) }
+    var loading by remember { mutableStateOf(false) }
+    var version by remember { mutableIntStateOf(0) }
+    LaunchedEffect(kind, version) {
+        loading = true
+        val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
+        if (p != null) runCatching { Repo.categories(p, kind) }.onSuccess { cats = it }
+        cats = applyCatPrefs(ctx, kind, cats)
+        loading = false
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Kanal kategorilerini gizle / sırala", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(StreamKind.entries.toList()) { k ->
+                ActionButton(if (k == kind) "● " + k.name else k.name, { kind = k })
+            }
+        }
+        if (loading) CircularProgressIndicator(color = Cyan)
+        cats.forEachIndexed { i, c ->
+            val k = catKey(kind, c)
+            val isHidden = hidden.contains(k)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FocusCard({
+                    hidden = if (isHidden) hidden - k else hidden + k
+                    Prefs.setHiddenCats(ctx, hidden)
+                }, Modifier.weight(1f)) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isHidden) "☐ " else "☑ ", color = if (isHidden) Color.Gray else Cyan, fontSize = 20.sp)
+                        Text(c.name, color = if (isHidden) Color.Gray else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                ActionButton("▲", {
+                    if (i > 0) { val l = cats.toMutableList(); l.add(i - 1, l.removeAt(i)); cats = l
+                        Prefs.setCatOrder(ctx, kind.name, l.map { it.id } + Prefs.catOrder(ctx, kind.name).filter { id -> l.none { it.id == id } }) }
+                })
+                Spacer(Modifier.width(6.dp))
+                ActionButton("▼", {
+                    if (i < cats.size - 1) { val l = cats.toMutableList(); l.add(i + 1, l.removeAt(i)); cats = l
+                        Prefs.setCatOrder(ctx, kind.name, l.map { it.id } + Prefs.catOrder(ctx, kind.name).filter { id -> l.none { it.id == id } }) }
+                })
+            }
+        }
+        ActionButton("Tümünü göster", { hidden = hidden.filterNot { it.startsWith(kind.name + ":") }.toSet(); Prefs.setHiddenCats(ctx, hidden); version++ })
     }
 }
 
@@ -538,7 +639,7 @@ private fun SettingsContent(ctx: Context, activation: Activation, onLogout: () -
     val unlockedKey = 1
     var tab by remember { mutableIntStateOf(0) }
     var changePin by remember { mutableStateOf(false) }
-    val tabs = listOf("Hesap", "Şifre Değiştir", "Oynatıcı", "Hakkında")
+    val tabs = listOf("Hesap", "Kategoriler", "Şifre Değiştir", "Oynatıcı", "Hakkında")
     val firstTab = remember { FocusRequester() }
     LaunchedEffect(unlockedKey) { runCatching { firstTab.requestFocus() } }
     Column {
@@ -560,19 +661,20 @@ private fun SettingsContent(ctx: Context, activation: Activation, onLogout: () -
                 }
                 ActionButton("Hesaptan Çıkış Yap", onLogout)
             }
-            1 -> Column {
+            1 -> CategoryManage(ctx)
+            2 -> Column {
                 Text("Ayar ekranı PIN'i", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("Mevcut PIN'i değiştirerek uygulama ayarlarını koruyun.", color = Color.LightGray, modifier = Modifier.padding(vertical = 12.dp))
                 val pinReq = remember { FocusRequester() }
                 ActionButton("PIN Değiştir", { changePin = true }, requester = pinReq)
                 LaunchedEffect(tab) { runCatching { pinReq.requestFocus() } }
             }
-            2 -> Column {
+            3 -> Column {
                 Text("Oynatıcı", fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Text("ExoPlayer / Media3 1.4.1", fontSize = 22.sp, modifier = Modifier.padding(vertical = 12.dp))
                 Text("HLS ve HTTP/HTTPS yayın desteği\nOtomatik oynatma ve hata sonrası tekrar deneme\nCanlı yayın için düşük gecikmeli tampon", lineHeight = 30.sp)
             }
-            3 -> Column {
+            4 -> Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Logo(branding, 72.dp)
                     Spacer(Modifier.width(18.dp))
@@ -587,7 +689,7 @@ private fun SettingsContent(ctx: Context, activation: Activation, onLogout: () -
             }
         }
     }
-    if (changePin && tab == 1) {
+    if (changePin && tab == 2) {
         var new by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf("") }
         var old by remember { mutableStateOf("") }

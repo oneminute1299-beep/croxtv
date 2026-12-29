@@ -88,6 +88,12 @@ class PlayerActivity : ComponentActivity() {
         val user = intent.getStringExtra("epgUser") ?: ""
         val pass = intent.getStringExtra("epgPass") ?: ""
         if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index }
+        runCatching {
+            val kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: if (live) StreamKind.LIVE else StreamKind.MOVIE
+            val item = StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", intent.getStringExtra("icon") ?: "",
+                intent.getStringExtra("category") ?: "", "", kind, url = intent.getStringExtra("url") ?: "")
+            if (item.name.isNotBlank()) Prefs.addHistory(this, item, item.url)
+        }
         setContent {
             EngTheme {
                 var now by remember { mutableStateOf(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())) }

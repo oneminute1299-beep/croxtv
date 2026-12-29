@@ -298,6 +298,29 @@ object Prefs {
     }
 
     fun lastPanel(ctx: Context): String = p(ctx).getString("lastPanel", "") ?: ""
+    // --- izleme geçmişi (son izlenenler) ---
+    fun history(ctx: Context): List<StreamItem> = (p(ctx).getString("history", "") ?: "").split("\n").filter { it.isNotBlank() }.mapNotNull {
+        val f = it.split("|")
+        if (f.size < 6) null else StreamItem(f[1].toLongOrNull() ?: 0L, f[2], f[4], f[3], "",
+            runCatching { StreamKind.valueOf(f[0]) }.getOrDefault(StreamKind.MOVIE), url = f[5])
+    }
+    fun addHistory(ctx: Context, item: StreamItem, url: String) {
+        val key = "${item.kind.name}|${item.id}"
+        val list = listOf("${item.kind.name}|${item.id}|${item.name.replace('|', ' ')}|${item.categoryId}|${item.icon.replace('|', ' ')}|$url") +
+            history(ctx).filter { "${it.kind.name}|${it.id}" != key }
+                .map { "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }
+        p(ctx).edit().putString("history", list.take(40).joinToString("\n")).apply()
+    }
+    fun removeHistory(ctx: Context, key: String) {
+        val list = history(ctx).filter { "${it.kind.name}|${it.id}" != key }
+            .map { "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }
+        p(ctx).edit().putString("history", list.joinToString("\n")).apply()
+    }
+    fun hiddenCats(ctx: Context): Set<String> = p(ctx).getStringSet("hidden_cats", emptySet())?.toSet() ?: emptySet()
+    fun setHiddenCats(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("hidden_cats", s).apply()
+    fun catOrder(ctx: Context, kind: String): List<String> = (p(ctx).getString("cat_order_$kind", "") ?: "").split(",").filter { it.isNotBlank() }
+    fun setCatOrder(ctx: Context, kind: String, ids: List<String>) = p(ctx).edit().putString("cat_order_$kind", ids.joinToString(",")).apply()
+
     fun favIds(ctx: Context): Set<String> = p(ctx).getStringSet("favorite_ids", emptySet())?.toSet() ?: emptySet()
     fun setFavIds(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("favorite_ids", s).apply()
     fun setLastPanel(ctx: Context, s: String) = p(ctx).edit().putString("lastPanel", s).apply()
