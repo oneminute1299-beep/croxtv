@@ -329,6 +329,7 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
 @Composable
 fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit) {
     var selCat by remember { mutableStateOf("") }
+    var pf by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
     val ctx = LocalContext.current
@@ -348,7 +349,9 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
             loading = false
         }
     }
-    val filtered = remember(selCat, LiveCache.all) { if (selCat.isBlank()) LiveCache.all else LiveCache.all.filter { it.categoryId == selCat } }
+    val filtered = remember(selCat, pf, LiveCache.all) {
+        LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selCat.isBlank() || it.categoryId == selCat) }
+    }
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -360,6 +363,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selCat = "" })
                     Text("Kanallar (${filtered.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
@@ -461,6 +465,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
     var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
+    var pf by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
@@ -479,7 +484,9 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
         loading = false
         runCatching { first.requestFocus() }
     }
-    val filtered = remember(items, selected) { items.filter { selected.isBlank() || it.categoryId == selected } }
+    val filtered = remember(items, selected, pf) {
+        items.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selected.isBlank() || it.categoryId == selected) }
+    }
     val title = if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER"
     val catW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -491,6 +498,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
+            if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selected = "" })
             Text("${filtered.size} içerik", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -999,6 +1007,20 @@ fun HistoryScreen(p: Playlist) {
 
 /* ---------- ayarlar (şifresiz) ---------- */
 
+
+
+@Composable
+private fun PanelChips(sel: String, onSel: (String) -> Unit) {
+    val pls = Panels.map.values.toList()
+    if (pls.size < 2) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+        ActionButton(if (sel.isBlank()) "● Tüm Paneller" else "Tüm Paneller", { onSel("") })
+        pls.forEach { pl ->
+            val k = Panels.key(pl)
+            ActionButton((if (sel == k) "● " else "") + Panels.shortName(pl), { onSel(k) })
+        }
+    }
+}
 
 /* ---------- güncelleme ---------- */
 

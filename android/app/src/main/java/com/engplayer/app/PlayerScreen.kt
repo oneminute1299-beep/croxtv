@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -366,14 +367,17 @@ fun PlayerScreen(
         if (live && ui.channels.isNotEmpty() && ui.overlay) {
             // ilk açılışta oynayan kanalın kategorisi seçili gelir (MyDream: "Kategori: [x/y]")
             var pcat by remember { mutableStateOf(ui.channels.getOrNull(ui.curIndex)?.categoryId ?: "") }
+            var pf by remember { mutableStateOf("") }
             var favVer by remember { mutableIntStateOf(0) }
             val all = LiveCache.all.takeIf { it.isNotEmpty() } ?: ui.channels
             val favIds = remember(favVer) { Prefs.favIds(ctx) }
             val favList = remember(favVer, all) { all.filter { "LIVE-${it.id}" in favIds } }
+            val base = remember(pf, all) { if (pf.isBlank()) all else all.filter { Panels.ownerKey(it) == pf } }
+            val favBase = remember(favVer, base) { base.filter { "LIVE-${it.id}" in favIds } }
             val list = when {
-                pcat == FAV_CAT -> favList
-                pcat.isBlank() -> all
-                else -> all.filter { it.categoryId == pcat }
+                pcat == FAV_CAT -> favBase
+                pcat.isBlank() -> base
+                else -> base.filter { it.categoryId == pcat }
             }
             val curId = ui.channels.getOrNull(ui.curIndex)?.id
             val catName = when (pcat) { FAV_CAT -> "Favorilerim" ; "" -> "Tüm Kanallar"; else -> LiveCache.cats.firstOrNull { it.id == pcat }?.name ?: "Tüm Kanallar" }
@@ -418,12 +422,20 @@ fun PlayerScreen(
                     false // kanal listesi açıkken rakamla atlama yok (tam ekranda yapılır)
                 }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.width(230.dp)) {
+                    if (Panels.map.size > 1) {
+                        Text("Panel", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(220.dp).padding(bottom = 6.dp)) {
+                            item { Box(Modifier.width(150.dp)) { SmallCard("Tümü", pf.isBlank()) { pf = "" } } }
+                            items(Panels.map.values.toList()) { pl -> val k = Panels.key(pl)
+                                Box(Modifier.width(170.dp)) { SmallCard(Panels.shortName(pl), pf == k) { pf = k } } }
+                        }
+                    }
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item { SmallCard("★ Favorilerim (${favList.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
+                        item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
                         item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
-                        itemsIndexed(LiveCache.cats, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
+                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
                     }
                 }
                 Column(Modifier.width(400.dp)) {

@@ -55,6 +55,12 @@ object Panels {
 
     fun tagCat(p: Playlist, c: Category) = Category("$TAG${key(p)}|${c.id}", "${shortName(p)} · ${c.name}")
 
+    /** Öğenin geldiği panelin anahtarı (birleşik değilse boş). */
+    fun ownerKey(item: StreamItem): String =
+        if (item.categoryId.startsWith(TAG)) item.categoryId.removePrefix(TAG).substringBefore('|') else ""
+
+    fun ownerName(item: StreamItem): String = ownerKey(item).let { k -> if (k.isBlank()) "" else map[k]?.let { shortName(it) } ?: k }
+
     fun untag(catId: String): String = if (catId.startsWith(TAG)) catId.substringAfter("|").substringAfter("|") else catId
 
     /** Birleşik öğenin ait olduğu panel; değilse yedek panel. */
