@@ -285,9 +285,11 @@
           el("td", {}, el("b", {}, p.usedCount || 0)),
           el("td", {}, el("span", { style: p.active ? "color:var(--ok)" : "color:var(--muted)" }, p.active ? "Aktif" : "Kapalı")),
           el("td", { class: "r" },
-            el("button", { class: "icon-btn", title: p.active ? "Kapat" : "Aç", onclick: async () => { await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ active: !p.active }) }); await refreshPanels(); renderPanels(); } }, p.active ? "⏸" : "▶"),
-            el("button", { class: "icon-btn", title: "Düzenle", onclick: () => panelModal(p) }, "✎"),
-            el("button", { class: "icon-btn", title: "Sil", style: "color:var(--red)", onclick: async () => { if (confirm(p.name + " paneli silinsin mi?")) { await api("/api/admin/panels/" + p.id, { method: "DELETE" }); await refreshPanels(); renderPanels(); } } }, "🗑"))));
+            el("button", { class: "btn", style: "width:auto;padding:0 10px;margin-left:4px", title: p.active ? "Bu paneli geçici olarak kapat (cihazlar etkilenmez, silinmez)" : "Paneli tekrar aç", onclick: async () => {
+                if (p.active && !confirm(p.name + " paneli kapatılsın mı? Panel kapalıyken bu panel koduyla yeni giriş yapılamaz; mevcut cihazlar etkilenmez.")) return;
+                await api("/api/admin/panels/" + p.id, { method: "PATCH", body: JSON.stringify({ active: !p.active ? 1 : 0 }) }); await refreshPanels(); renderPanels(); toast(p.active ? "Panel kapatıldı" : "Panel açıldı", "ok"); } }, p.active ? "⏸ Kapat" : "▶ Aç"),
+            el("button", { class: "btn", style: "width:auto;padding:0 10px;margin-left:4px", title: "Ad, kod ve sunucu adresini değiştir", onclick: () => panelModal(p) }, "✎ Düzenle"),
+            el("button", { class: "btn", style: "width:auto;padding:0 10px;margin-left:4px;background:var(--red)", title: "Kalıcı olarak sil", onclick: async () => { if (confirm(p.name + " paneli kalıcı olarak silinsin mi? Bu işlem geri alınamaz.")) { await api("/api/admin/panels/" + p.id, { method: "DELETE" }); await refreshPanels(); renderPanels(); toast("Panel silindi", "ok"); } } }, "🗑 Sil"))));
       });
       t.append(tb);
       wrap.append(t);
