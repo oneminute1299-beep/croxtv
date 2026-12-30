@@ -11,6 +11,40 @@ import kotlinx.coroutines.withContext
  * Birleşik öğelerin categoryId'si "PK|<panelAnahtarı>|<özgün kategori>" biçimindedir; oynatılırken
  * hangi panelden geldiği buradan bulunur.
  */
+/** Telefonda son yüklenen listeler cihazda saklanır: açılışta anında görünür, arka planda yenilenir. */
+object DiskCache {
+    private fun f(ctx: Context, k: String) = java.io.File(ctx.filesDir, "cache_" + k.replace(Regex("[^A-Za-z0-9]"), "_") + ".json")
+
+    fun loadItems(ctx: Context, k: String): List<StreamItem>? = runCatching {
+        val a = org.json.JSONArray(f(ctx, k).readText().trim().ifEmpty { "[]" })
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            StreamItem(o.getLong("id"), o.getString("n"), o.optString("i"), o.optString("c"), o.optString("e"),
+                runCatching { StreamKind.valueOf(o.getString("k")) }.getOrDefault(StreamKind.MOVIE), o.optString("u"), o.optString("r"))
+        }
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    fun saveItems(ctx: Context, k: String, l: List<StreamItem>) = runCatching {
+        val a = org.json.JSONArray()
+        l.forEach { a.put(org.json.JSONObject().put("id", it.id).put("n", it.name).put("i", it.icon).put("c", it.categoryId)
+            .put("e", it.ext).put("k", it.kind.name).put("u", it.url).put("r", it.rating)) }
+        kotlin.concurrent.thread { runCatching { f(ctx, k).writeText(a.toString()) } }
+    }
+
+    fun loadCats(ctx: Context, k: String): List<Category>? = runCatching {
+        val a = org.json.JSONArray(f(ctx, k).readText().trim().ifEmpty { "[]" })
+        (0 until a.length()).map { i -> Category(a.getJSONObject(i).getString("id"), a.getJSONObject(i).getString("n")) }
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    fun saveCats(ctx: Context, k: String, l: List<Category>) = runCatching {
+        val a = org.json.JSONArray()
+        l.forEach { a.put(org.json.JSONObject().put("id", it.id).put("n", it.name)) }
+        kotlin.concurrent.thread { runCatching { f(ctx, k).writeText(a.toString()) } }
+    }
+
+    fun clear(ctx: Context) = runCatching { ctx.filesDir.listFiles { fl -> fl.name.startsWith("cache_") }?.forEach { it.delete() } }
+}
+
 object Panels {
     private const val TAG = "PK|"
     @Volatile var map: Map<String, Playlist> = emptyMap()
@@ -81,13 +115,14 @@ object Panels {
         if (!Prefs.allPanels(ctx)) return itemsOf(p, kind)
         val ck = "PK:items:${kind.name}"
         (Cache.data[ck] as? List<StreamItem>)?.let { return it }
+        DiskCache.loadItems(ctx, ck)?.let { Cache.data[ck] = it; return it }
         val list = withContext(Dispatchers.IO) {
             coroutineScope {
                 playlistsOf(ctx).map { pl -> async { runCatching { itemsOf(pl, kind).map { tagItem(pl, it) } }.getOrDefault(emptyList()) } }
                     .flatMap { it.await() }
             }
         }
-        if (list.isNotEmpty()) Cache.data[ck] = list
+        if (list.isNotEmpty()) { Cache.data[ck] = list; DiskCache.saveItems(ctx, ck, list) }
         return list
     }
 
@@ -95,13 +130,14 @@ object Panels {
         if (!Prefs.allPanels(ctx)) return Repo.categories(p, kind)
         val ck = "PK:cats:${kind.name}"
         (Cache.data[ck] as? List<Category>)?.let { return it }
+        DiskCache.loadCats(ctx, ck)?.let { Cache.data[ck] = it; return it }
         val list = withContext(Dispatchers.IO) {
             coroutineScope {
                 playlistsOf(ctx).map { pl -> async { runCatching { Repo.categories(pl, kind).map { tagCat(pl, it) } }.getOrDefault(emptyList()) } }
                     .flatMap { it.await() }
             }
         }
-        if (list.isNotEmpty()) Cache.data[ck] = list
+        if (list.isNotEmpty()) { Cache.data[ck] = list; DiskCache.saveCats(ctx, ck, list) }
         return list
     }
 

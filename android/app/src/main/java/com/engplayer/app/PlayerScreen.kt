@@ -241,7 +241,7 @@ fun PlayerScreen(
                     } else seekPhone(if (off.x < size.width / 2f) -5000L else 5000L)
                 },
                 onDoubleTap = { off ->
-                    if (!live && dur > 0) seekPhone(if (off.x < size.width / 2f) -10000L else 10000L)
+                    if (!live && dur > 0) seekPhone(if (off.x < size.width / 2f) -5000L else 5000L)
                 })
         }
         .pointerInput(phone, locked, live, dur) {

@@ -174,8 +174,14 @@ fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
         runCatching { first.requestFocus() }
     }
     val key = "${movie.kind}-${movie.id}"
+    if (askResume) AlertDialog(onDismissRequest = { askResume = false },
+        title = { Text("Kaldığınız yerden devam edilsin mi?") },
+        text = { Text("%s  ·  kaldığınız yer: %d:%02d".format(movie.name, resume / 60000, resume / 1000 % 60)) },
+        confirmButton = { TextButton({ askResume = false; onDismiss(); playItem(ctx, p, movie, startMs = resume) }) { Text("Devam Et", color = Cyan, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton({ askResume = false; Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) }) { Text("Baştan Başlat") } })
     val fav = key in favs
     val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
+    var askResume by remember { mutableStateOf(false) }
     val title = movie.name
     val year = Regex("\\((\\d{4})\\)|-(\\s*\\d{4})\\s*$").find(title)?.let { it.groupValues[1].ifBlank { it.groupValues[2] }.trim() }
         ?: info["releasedate"]?.take(4).orEmpty()
@@ -223,7 +229,7 @@ fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                                 val mm = "%d:%02d".format(resume / 60000, resume / 1000 % 60)
                                 GpButton(if (resume > 0) "▶  Devam Et ($mm)" else "▶  Oynat",
                                     Brush.linearGradient(listOf(Color(0xFF2BB5A0), GpBlue)), first) {
-                                    onDismiss(); playItem(ctx, p, movie, startMs = if (resume > 0) resume else 0L)
+                                    if (resume > 0) askResume = true else { onDismiss(); playItem(ctx, p, movie) }
                                 }
                                 if (resume > 0) GpButton("↺  Baştan", Brush.linearGradient(listOf(Color(0xFF546E7A), Color(0xFF78909C))), null) {
                                     Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie)

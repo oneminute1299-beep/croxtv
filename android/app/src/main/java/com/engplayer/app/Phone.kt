@@ -116,8 +116,8 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     var q by remember { mutableStateOf("") }
     var selCat by remember { mutableStateOf("") }
     var pf by remember { mutableStateOf("") }
-    var all by remember { mutableStateOf(LiveCache.all) }
-    var cats by remember { mutableStateOf(LiveCache.cats) }
+    var all by remember { mutableStateOf(LiveCache.all.ifEmpty { DiskCache.loadItems(ctx, "PK:items:LIVE").orEmpty() }) }
+    var cats by remember { mutableStateOf(LiveCache.cats.ifEmpty { DiskCache.loadCats(ctx, "PK:cats:LIVE").orEmpty() }) }
     var loading by remember { mutableStateOf(all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
     var favIds by remember { mutableStateOf(Prefs.favIds(ctx)) }
@@ -125,14 +125,16 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
         .map { h -> all.firstOrNull { it.name == h.name } ?: all.firstOrNull { it.id == h.id } ?: h }
         .distinctBy { it.name } }
     LaunchedEffect(retry) {
-        if (all.isNotEmpty()) return@LaunchedEffect
-        loading = true
+        loading = all.isEmpty()
         if (p != null && Prefs.allPanels(ctx)) {
             coroutineScope { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = LiveCache.cats
-        } else {
+        } else if (p != null) {
             val (c, a) = loadKind(ctx, p, StreamKind.LIVE); cats = c; all = a
             LiveCache.cats = c; LiveCache.all = a
-            if (p != null) LiveCache.curKey = LiveCache.keyOf(p.server, p.username)
+            LiveCache.curKey = LiveCache.keyOf(p.server, p.username)
+        }
+        if (all.isNotEmpty()) withContext(Dispatchers.IO) {
+            DiskCache.saveItems(ctx, "PK:items:LIVE", all); DiskCache.saveCats(ctx, "PK:cats:LIVE", cats)
         }
         loading = false
     }

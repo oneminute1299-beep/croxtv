@@ -58,10 +58,10 @@ class MainActivity : ComponentActivity() {
                 }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
                     key(activation!!.username, activation!!.server, activation!!.url) {
-                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset();
+                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset(); DiskCache.clear(this@MainActivity);
                                 LiveCache.save(); LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                                 activatePlaylist(this@MainActivity, a); activation = a },
-                            onLogout = { Prefs.removeAccount(this@MainActivity, activation!!); clearAccount(this@MainActivity); activation = null },
+                            onLogout = { Prefs.removeAccount(this@MainActivity, activation!!); clearAccount(this@MainActivity); DiskCache.clear(this@MainActivity); activation = null },
                             onAddAccount = { clearAccount(this@MainActivity); activation = null })
                         else DashboardScreen(branding, activation!!, {
                             clearAccount(this@MainActivity)
@@ -424,6 +424,8 @@ class PlayerActivity : ComponentActivity() {
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */
     fun exitByUser() {
         Prefs.setResumeLast(this, false)
+        // film/dizi kaldığı yerden devam edebilsin diye çıkmadan önce konum kaydedilir
+        if (!intent.getBooleanExtra("live", false)) ui.player?.let { Prefs.setResumePos(this, resumeItem, it.currentPosition) }
         releaseNow()
         finish()
     }
