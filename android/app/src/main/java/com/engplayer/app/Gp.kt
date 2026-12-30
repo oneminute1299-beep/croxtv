@@ -236,6 +236,13 @@ fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
                                 }
+                                GpButton("Harici Oynatıcı", Brush.linearGradient(listOf(Color(0xFF7E57C2), Color(0xFF9575CD))), null) {
+                                    runCatching {
+                                        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                            .setDataAndType(android.net.Uri.parse(streamUrl(p, movie)), "video/*")
+                                            .putExtra("title", movie.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }.onFailure { android.widget.Toast.makeText(ctx, "Harici oynatıcı bulunamadı", android.widget.Toast.LENGTH_SHORT).show() }
+                                }
                                 GpButton(if (fav) "★  Favoriden Çıkar" else "☆  Favorilere Ekle",
                                     Brush.linearGradient(listOf(Color(0xFF00C4E0), GpOrange)), null) {
                                     Prefs.toggleFavItem(ctx, movie); favs = Prefs.favIds(ctx)

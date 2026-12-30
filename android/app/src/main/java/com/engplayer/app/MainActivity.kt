@@ -349,7 +349,11 @@ class PlayerActivity : ComponentActivity() {
         return true
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideBars()
+        else android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tryPip() }, 120)
+    }
 
     /** Bazı TV kumandaları CH+/- tuşunu farklı kodla gönderir (PAGE_UP/DOWN, F1/F2 gibi):
      *  odaklı bileşen tuşu tüketmeden önce yakalanır. */
@@ -371,12 +375,23 @@ class PlayerActivity : ComponentActivity() {
         .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(true) }
         .build()
 
+    private fun tryPip() {
+        if (!canPip() || isFinishing || isInPictureInPictureMode) return
+        val p = ui.player ?: return
+        if (!p.isPlaying) return
+        pipWanted = true
+        runCatching { enterPictureInPictureMode(pipParams()) }.onFailure {
+            pipWanted = false
+            android.widget.Toast.makeText(this, "Mini oynatıcı açılamadı (telefon ayarlarında Resim içinde resim iznini açın)", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun canPip() = BuildConfig.PHONE && !intent.getBooleanExtra("live", false) && android.os.Build.VERSION.SDK_INT >= 26
 
     override fun onUserLeaveHint() {
         if (!canPip()) return super.onUserLeaveHint()
         val p = ui.player ?: return super.onUserLeaveHint()
-        if (p.isPlaying) { pipWanted = true; runCatching { enterPictureInPictureMode(pipParams()) } }
+        if (p.isPlaying) tryPip()
         super.onUserLeaveHint()
     }
 

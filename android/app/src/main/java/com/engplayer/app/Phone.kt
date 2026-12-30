@@ -404,6 +404,28 @@ private fun PhoneSeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onD
         loading = false
     }
     val curEps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
+    // kaldığı yerden devam mı, baştan mı?
+    var ask by remember { mutableStateOf<Triple<Long, String, Long>?>(null) }
+    fun launchEp(ep: Episode, startMs: Long) {
+        ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+            .putExtra("startMs", startMs)
+            .putExtra("epKindId", ep.id).putExtra("epName", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
+            .putExtra("epIcon", ep.icon.ifBlank { series.icon })
+            .putExtra("url", UrlBuilder.series(p, ep))
+            .putExtra("urlA", UrlBuilder.seriesExt(p, ep, "m3u8")).putExtra("urlB", UrlBuilder.seriesExt(p, ep, "mp4")).putExtra("urlC", UrlBuilder.seriesExt(p, ep, "mkv"))
+            .putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
+            .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
+            .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
+            .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
+    }
+    ask?.let { (pos, nm, _) ->
+        val cur = curEps.firstOrNull { "${it.season}-${it.ep}" == nm } ?: return@let
+        AlertDialog(onDismissRequest = { ask = null },
+            title = { Text("Kaldığınız yerden devam edilsin mi?") },
+            text = { Text("%s  ·  kaldığınız yer: %d:%02d".format(nm, pos / 60000, pos / 1000 % 60)) },
+            confirmButton = { TextButton({ ask = null; launchEp(cur, pos) }) { Text("Devam Et", color = Cyan, fontWeight = FontWeight.Bold) } },
+            dismissButton = { TextButton({ ask = null; launchEp(cur, 0L) }) { Text("Baştan Başlat") } })
+    }
     BackHandler { onDismiss() }
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(color = BgDark, modifier = Modifier.fillMaxSize()) {
@@ -455,15 +477,7 @@ private fun PhoneSeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onD
                             val epPos = remember(ep.id) { Prefs.resumePos(ctx, epItem) }
                             Surface(color = Color(0xFF1A1F26), shape = RoundedCornerShape(6.dp),
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
-                                    ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
-                                        .putExtra("startMs", epPos)
-                                        .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
-                                        .putExtra("url", UrlBuilder.series(p, ep))
-                                        .putExtra("urlA", UrlBuilder.seriesExt(p, ep, "m3u8")).putExtra("urlB", UrlBuilder.seriesExt(p, ep, "mp4")).putExtra("urlC", UrlBuilder.seriesExt(p, ep, "mkv"))
-                                        .putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
-                                        .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
-                                        .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
-                                        .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
+                                    if (epPos > 0) ask = Triple(epPos, "${ep.season}-${ep.ep}", ep.id) else launchEp(ep, 0L)
                                 }) {
                                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(64.dp, 38.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34))) {
@@ -474,6 +488,11 @@ private fun PhoneSeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onD
                                         Text(ep.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         if (epPos > 0) Text("▶ %d:%02d'den devam".format(epPos / 60000, epPos / 1000 % 60), color = Color(0xFFFFD54F), fontSize = 11.sp)
                                     }
+                                    TextButton({ runCatching {
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(UrlBuilder.series(p, ep)), "video/*")
+                                            .putExtra("title", "${series.name} ${ep.ep}. Bölüm").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }.onFailure { android.widget.Toast.makeText(ctx, "Harici oynatıcı bulunamadı", android.widget.Toast.LENGTH_SHORT).show() } }) {
+                                        Text("Harici", color = Color(0xFFB39DDB), fontSize = 12.sp) }
                                     Text("▶", color = Cyan, fontSize = 18.sp)
                                 }
                             }
