@@ -415,7 +415,7 @@ private fun ChannelRow(p: Playlist, ch: StreamItem, number: Int, list: List<Stre
 }
 
 @Composable
-private fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, modifier: Modifier, onPlay: (StreamItem) -> Unit) {
+internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, modifier: Modifier, onPlay: (StreamItem) -> Unit) {
     var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
     var epgLoading by remember { mutableStateOf(false) }
     LaunchedEffect(ch?.id) {
@@ -1026,7 +1026,7 @@ fun HistoryScreen(p: Playlist) {
 
 
 @Composable
-private fun PanelChips(sel: String, onSel: (String) -> Unit) {
+internal fun PanelChips(sel: String, onSel: (String) -> Unit) {
     val pls = Panels.map.values.toList()
     if (pls.size < 2) return
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) {

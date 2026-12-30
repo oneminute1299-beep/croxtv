@@ -138,6 +138,8 @@ class PlayerActivity : ComponentActivity() {
         val pass = intent.getStringExtra("epgPass") ?: ""
         // canlıda girişte yalnız bilgi çubuğu; alt butonlar ◄ ile açılır
         if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index; ui.infoOnly = true }
+        // film/dizide girişte yalnız başlık + ilerleme çubuğu; alt butonlar ▼ ile açılır
+        else { ui.infoOnly = true; ui.showControls = true }
         runCatching {
             val kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: if (live) StreamKind.LIVE else StreamKind.MOVIE
             val item = StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", intent.getStringExtra("icon") ?: "",
@@ -283,15 +285,18 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO ->
                 if (live) {
                     if (!ui.overlay) { ui.overlay = true; ui.showControls = false; ui.infoOnly = false; ui.quickPanel = false; return true }
-                } else if (!ui.showControls) { ui.showControls = true; return true }
+                } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    // film/dizi: alt butonlar YALNIZ ▼ ile açılır
+                    if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false; return true }
+                } else if (!ui.showControls) { return true }
             // film/dizi: ekran kapalıyken ◄► 30 sn sarar, gösterge 5 sn ekranda kalır
             // film/dizi: ekran boşken ◄► 5 sn sarar, gösterge 5 sn ekranda kalır (çubuk odaktayken 1 dk)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if ((!ui.showControls || (!live && ui.infoOnly)) && !ui.overlay && !ui.quickPanel) {
                 if (live) { ui.showControls = true; ui.infoOnly = false; ui.lastAct++ } else seekStep(-5000)
                 return true
             } else if (live && ui.showControls) return true
             // canlıda: ekran boşken ► ile sağda favoriler + son 10 kanal paneli
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (!ui.showControls && !ui.overlay && !ui.quickPanel) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if ((!ui.showControls || (!live && ui.infoOnly)) && !ui.overlay && !ui.quickPanel) {
                 if (live) ui.quickPanel = true else seekStep(5000)
                 return true
             } else if (live && ui.showControls) return true // canlıda alt buton açıkken ◄► butonlar arasında gezinir
@@ -322,6 +327,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Kontroller kapalıyken yan tuş: 5 sn sar, yalnız kısa gösterge çıkar. */
     private fun seekStep(ms: Long) {
+        if (ui.infoOnly) { ui.showControls = true; ui.lastAct++ }
         ui.seek(ms); ui.seekToast = ms; ui.seekToastId++
     }
 

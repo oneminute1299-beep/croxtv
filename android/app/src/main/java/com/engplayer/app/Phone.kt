@@ -129,9 +129,13 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
             leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
         PanelChipsPhone(pf) { pf = it; selCat = "" }
-        LazyRow(Modifier.padding(vertical = 6.dp)) {
-            item { Chip("Tümü (${all.size})", selCat.isBlank()) { selCat = "" } }
-            items(cats.size) { i -> val c = cats[i]; Chip(c.name, selCat == c.id) { selCat = c.id } }
+        // GPlayer tarzı kategori başlığı: ‹ TR | HABER ›
+        val ci = cats.indexOfFirst { it.id == selCat }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ selCat = if (ci < 0) cats.getOrNull(cats.size - 1)?.id ?: "" else cats.getOrNull(ci - 1)?.id ?: "" }) { Text("‹", color = Color.White, fontSize = 26.sp) }
+            Text((cats.getOrNull(ci)?.name ?: "Tüm Kanallar").uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            TextButton({ selCat = if (ci < 0) cats.firstOrNull()?.id ?: "" else cats.getOrNull(ci + 1)?.id ?: "" }) { Text("›", color = Color.White, fontSize = 26.sp) }
         }
         Text("${list.size} kanal", color = Color.Gray, fontSize = 12.sp)
         if (loading) { CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp)) }
@@ -144,9 +148,11 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                 val ch = list[i]
                 Row(Modifier.fillMaxWidth().clickable { playItem(ctx, p ?: return@clickable, ch, list) }
                     .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("%03d".format(i + 1), color = Cyan, fontSize = 13.sp, modifier = Modifier.width(42.dp))
-                    AsyncImage(model = ch.icon, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.size(40.dp).background(Color(0xFF252B34), RoundedCornerShape(6.dp)))
+                    Text("%03d".format(i + 1), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(50.dp))
+                    Box(Modifier.size(52.dp, 38.dp).background(Color.White, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                        AsyncImage(model = ch.icon, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(3.dp))
+                    }
                     Spacer(Modifier.width(10.dp))
                     Column { Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
                         if (Prefs.allPanels(ctx)) Panels.ownerName(ch).takeIf { it.isNotBlank() }?.let { Text(it, color = Color.Gray, fontSize = 11.sp) } }
@@ -161,7 +167,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
 private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
     var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
-    var sel by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pf by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -175,44 +181,51 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
         if (a.isEmpty()) error = "İçerik yüklenemedi"
         loading = false
     }
-    val favs = Prefs.favIds(ctx)
-    val shown = remember(items, sel, pf, q) {
-        items.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (sel.isBlank() || it.categoryId == sel) &&
-            (q.isBlank() || it.name.contains(q, true)) }
-    }
-    val favShown = remember(shown) { shown.filter { "${it.kind}-${it.id}" in favs } }
-    val grid = remember(shown, favShown, sel) { if (sel == FAV_CAT) favShown else favShown + shown.filterNot { "${it.kind}-${it.id}" in favs } }
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        OutlinedTextField(q, { q = it }, placeholder = { Text(if (kind == StreamKind.MOVIE) "Film ara…" else "Dizi ara…") }, singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
-        PanelChipsPhone(pf) { pf = it; sel = "" }
-        LazyRow(Modifier.padding(vertical = 6.dp)) {
-            item { Chip("★ Favorilerim (${favShown.size})", sel == FAV_CAT) { sel = FAV_CAT } }
-            item { Chip("Tümü", sel.isBlank()) { sel = "" } }
-            items(cats.size) { i -> val c = cats[i]; Chip(c.name, sel == c.id) { sel = c.id } }
-        }
-        if (loading) { CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp)) }
-        if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+    val base = remember(items, pf) { if (pf.isBlank()) items else items.filter { Panels.ownerKey(it) == pf } }
+    val baseCats = remember(cats, pf) { if (pf.isBlank()) cats else cats.filter { it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") } }
+    Column(Modifier.fillMaxSize()) {
+        if (loading) CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp))
+        if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
             Text(error, color = Accent, modifier = Modifier.weight(1f)); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
         }
-        LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(grid.size, key = { i -> "g$i-${grid[i].id}" }) { i ->
-                val it = grid[i]
-                Column(Modifier.clickable { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }) {
-                    Box {
+        PanelChipsPhone(pf) { pf = it; open = null }
+        val op = open
+        if (op == null) GpCategoryTiles(kind, base, baseCats) { id, name -> open = id to name }
+        else {
+            val favIds = Prefs.favIds(ctx)
+            val hist = Prefs.history(ctx)
+            val shown = remember(op, base, kind) {
+                when (op.first) {
+                    FAV_CAT -> base.filter { "${it.kind}-${it.id}" in favIds }
+                    RECENT_CAT -> hist.filter { it.kind == kind }.mapNotNull { h -> base.firstOrNull { it.id == h.id } }.distinctBy { it.id }
+                    "" -> base
+                    else -> base.filter { it.categoryId == op.first }
+                }
+            }
+            val filtered = remember(shown, q) { if (q.isBlank()) shown else shown.filter { it.name.contains(q, true) } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ open = null }) { Text("‹ Geri", color = Color.White, fontSize = 16.sp) }
+                Text(op.second.uppercase(), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text("${filtered.size}", color = Color.LightGray, fontSize = 13.sp)
+            }
+            OutlinedTextField(q, { q = it }, placeholder = { Text("Bu kategoride ara…") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
+            LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filtered.size, key = { i -> "g$i-${filtered[i].id}" }) { i ->
+                    val it = filtered[i]
+                    Column(Modifier.clickable { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }) {
                         AsyncImage(model = it.icon, contentDescription = it.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(.68f).background(Color(0xFF252B34), RoundedCornerShape(8.dp)))
-                        if (i < favShown.size && sel != FAV_CAT) Text("★", color = Color(0xFFFFD54F), fontSize = 18.sp,
-                            modifier = Modifier.padding(4.dp))
+                        Text(it.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                     }
-                    Text(it.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                 }
             }
         }
     }
-    movie?.let { m -> if (p != null) MovieDetail(ctx, Panels.resolve(m, p), m) { movie = null } }
+    movie?.let { m -> if (p != null) GpMovieInfo(ctx, Panels.resolve(m, p), m) { movie = null } }
     series?.let { s -> if (p != null) SeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
 }
 
@@ -259,7 +272,7 @@ private fun PhoneSearch(ctx: Context, p: Playlist?, start: StreamKind) {
             }
         }
     }
-    movie?.let { m -> if (p != null) MovieDetail(ctx, Panels.resolve(m, p), m) { movie = null } }
+    movie?.let { m -> if (p != null) GpMovieInfo(ctx, Panels.resolve(m, p), m) { movie = null } }
     series?.let { s -> if (p != null) SeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
 }
 

@@ -196,9 +196,9 @@ fun PlayerScreen(
         }
     }
     // kanal değişince çıkan kanal adı çubuğu: her kanal değişiminde sıfırdan 4 sn sonra kaybolur
-    LaunchedEffect(ui.infoOnly, ui.curSeq, ui.curIndex, title, ui.overlay) {
+    LaunchedEffect(ui.infoOnly, ui.curSeq, ui.curIndex, title, ui.overlay, ui.lastAct) {
         if (ui.showControls && ui.infoOnly && !ui.overlay) {
-            delay(4000)
+            delay(if (live) 4000 else 5000)
             if (ui.infoOnly && !ui.overlay) { ui.showControls = false; ui.infoOnly = false }
         }
     }
@@ -255,6 +255,15 @@ fun PlayerScreen(
                     Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (live) Text(if (epg.isBlank()) "EPG Bilgisi Yok" else epg, color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                else if (dur > 0) Text("${fmt(pos)} / ${fmt(dur)}", color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
+            }
+            // film/dizi: başlayınca yalnız ince ilerleme çubuğu (alt butonlar yok)
+            if (!live && dur > 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 40.dp, vertical = 34.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(fmt(pos), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(6.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
+                Text(fmt(dur), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
         // alt kumanda şeridi: yalnız ◄ ile açılır. Film/dizide ilerleme çubuğu YOK (5 sn sarım kullanılır),
