@@ -361,6 +361,17 @@ class PlayerActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /** Telefonda: film/dizi oynarken uygulamadan çıkılınca küçük pencere (mini oynatıcı). */
+    override fun onUserLeaveHint() {
+        if (!BuildConfig.PHONE || intent.getBooleanExtra("live", false)) return super.onUserLeaveHint()
+        val p = ui.player ?: return super.onUserLeaveHint()
+        if (p.isPlaying && android.os.Build.VERSION.SDK_INT >= 26) runCatching {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9)).build())
+        }
+        super.onUserLeaveHint()
+    }
+
     override fun onPause() {
         super.onPause()
         if (!intent.getBooleanExtra("live", false)) ui.player?.let { if (ui.resumed && it.playbackState != Player.STATE_BUFFERING) Prefs.setResumePos(this, resumeItem, it.currentPosition) }
@@ -387,7 +398,9 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (isFinishing || isChangingConfigurations) return
-        if (Prefs.backgroundPlay(this)) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode) {
+            Prefs.setResumeLast(this, true)
+        } else if (Prefs.backgroundPlay(this)) {
             Prefs.setResumeLast(this, true)
         } else {
             ui.player?.pause()

@@ -121,6 +121,8 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     var loading by remember { mutableStateOf(all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
     var favIds by remember { mutableStateOf(Prefs.favIds(ctx)) }
+    val histLive = remember(all) { Prefs.history(ctx).filter { it.kind == StreamKind.LIVE }
+        .mapNotNull { h -> all.firstOrNull { it.id == h.id && it.name == h.name } }.distinctBy { it.id } }
     LaunchedEffect(retry) {
         if (all.isNotEmpty()) return@LaunchedEffect
         loading = true
@@ -134,8 +136,9 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
         loading = false
     }
     val isFav = { it: StreamItem -> "${it.kind.name}-${it.id}" in favIds }
-    val list = remember(all, q, selCat, pf, favIds) {
-        all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) &&
+    val list = remember(all, q, selCat, pf, favIds, histLive) {
+        if (selCat == RECENT_CAT) histLive.filter { q.isBlank() || it.name.contains(q, true) }
+        else all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) &&
             (selCat.isBlank() || (if (selCat == FAV_CAT) isFav(it) else it.categoryId == selCat)) &&
             (q.isBlank() || it.name.contains(q, true)) }
     }
@@ -146,6 +149,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
             val entries = buildList<Triple<String, String, Int>> {
                 add(Triple(FAV_CAT, "★ Favorilerim", favCount))
                 add(Triple("", "Tüm Kanallar", all.size))
+                add(Triple(RECENT_CAT, "Son İzlenen", histLive.size))
                 cats.forEach { c -> add(Triple(c.id, c.name, all.count { it.categoryId == c.id })) }
             }
             LazyColumn(Modifier.fillMaxSize()) {
@@ -167,7 +171,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text((if (selCat == FAV_CAT) "FAVORİLERİM" else cats.firstOrNull { it.id == selCat }?.name ?: "TÜM KANALLAR").uppercase(),
+                Text((if (selCat == FAV_CAT) "FAVORİLERİM" else if (selCat == RECENT_CAT) "SON İZLENEN" else cats.firstOrNull { it.id == selCat }?.name ?: "TÜM KANALLAR").uppercase(),
                     color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${list.size} kanal", color = Color.Gray, fontSize = 12.sp)
             }

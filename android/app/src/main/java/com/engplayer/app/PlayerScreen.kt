@@ -11,6 +11,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,6 +55,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -165,7 +168,13 @@ fun PlayerScreen(
     var showSubMenu by remember { mutableStateOf(false) }
     var subSize by remember { mutableIntStateOf(1) }
     var showTrackMenu by remember { mutableStateOf(false) }
+    val phone = BuildConfig.PHONE
+    var locked by remember { mutableStateOf(false) }
+    var lockHint by remember { mutableStateOf(false) }
+    var gest by remember { mutableStateOf("") }
+    val gScope = rememberCoroutineScope()
     BackHandler {
+        if (locked) { locked = false; return@BackHandler }
         if (ui.quickPanel) { ui.quickPanel = false }
         else if (ui.overlay) { ui.overlay = false; ui.showControls = true }
         else if (ui.showControls) { ui.showControls = false }
@@ -206,8 +215,71 @@ fun PlayerScreen(
     var toastVisible by remember { mutableStateOf(false) }
     LaunchedEffect(ui.seekToastId) { if (ui.seekToastId > 0) { toastVisible = true; delay(1200); toastVisible = false } }
 
+    val toggleControls = { if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false } else ui.showControls = false }
+    fun seekPhone(ms: Long) {
+        if (live || dur <= 0) return
+        pos = (player.currentPosition + ms).coerceIn(0L, dur); player.seekTo(pos)
+        ui.showControls = false; ui.infoOnly = false; ui.lastAct++
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)
-        .pointerInput(Unit) { detectTapGestures { if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false } else ui.showControls = false } }) {
+        .pointerInput(phone, locked, live) {
+            if (!phone || locked) { detectTapGestures { if (locked) { lockHint = true; gScope.launch { delay(3000); lockHint = false } } else toggleControls() }; return@pointerInput }
+            // VLC tarzı: iki kez dokun = ±10 sn, yatay sürükle = sar, dikey sağ = ses, dikey sol = parlaklık
+            detectTapGestures(onTap = { toggleControls() }, onDoubleTap = { off ->
+                    if (!live && dur > 0) seekPhone(if (off.x < size.width / 2f) -10000L else 10000L)
+                })
+        }
+        .pointerInput(phone, locked, live, dur) {
+            if (!phone || locked || live) return@pointerInput
+            val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val maxV = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                var mode = 0; var acc = 0f; var last = down.position
+                var startPos = 0L; var startVol = 0; var startBri = -1f
+                val act = ctx as? android.app.Activity
+                val w = size.width.toFloat(); val h = size.height.toFloat()
+                var seekTo = -1L
+                while (true) {
+                    val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull() ?: break
+                    if (!ch.pressed) { ch.consume(); break }
+                    val dx = ch.position.x - last.x; val dy = ch.position.y - last.y; last = ch.position
+                    if (mode == 0) {
+                        val ax = ch.position.x - down.position.x; val ay = ch.position.y - down.position.y
+                        if (kotlin.math.abs(ax) > 24 || kotlin.math.abs(ay) > 24) {
+                            mode = when {
+                                kotlin.math.abs(ax) > kotlin.math.abs(ay) -> if (live) 0 else 1
+                                down.position.x > w / 2 -> 2
+                                else -> 3
+                            }
+                            startPos = pos; startVol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+                            startBri = act?.window?.attributes?.screenBrightness ?: -1f
+                        }
+                    }
+                    when (mode) {
+                        1 -> if (dur > 0) {
+                            acc += dx; seekTo = (startPos + (acc * dur / w).toLong()).coerceIn(0L, dur)
+                            gest = (if (acc >= 0) "⏩ " else "⏪ ") + fmt(seekTo) + " / " + fmt(dur)
+                        }
+                        2 -> {
+                            acc += dy
+                            val v = (startVol - (acc / (h * 0.7f) * maxV)).toInt().coerceIn(0, maxV)
+                            if (v != am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0)
+                            gest = "Ses %" + (v * 100 / maxV.coerceAtLeast(1))
+                        }
+                        3 -> {
+                            acc += dy
+                            val b = ((if (startBri >= 0) startBri else 0.5f) - acc / (h * 0.7f)).coerceIn(0.02f, 1f)
+                            act?.window?.let { win -> val lp = win.attributes; lp.screenBrightness = b; win.attributes = lp }
+                            gest = "Parlaklık %" + (b * 100).toInt()
+                        }
+                    }
+                    ch.consume()
+                }
+                if (mode == 1 && seekTo >= 0) { pos = seekTo; player.seekTo(seekTo); ui.lastAct++ }
+                if (mode != 0) gScope.launch { delay(700); gest = "" }
+            }
+        }) {
         AndroidView(factory = { c ->
             PlayerView(c).apply {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -244,6 +316,25 @@ fun PlayerScreen(
                     Text(res, color = Cyan, fontSize = 12.sp)
                 }
             }
+        }
+        // ---- telefon: kilit butonu, kilitliyken açma, hareket göstergesi ----
+        if (phone) {
+            if (locked) {
+                if (lockHint) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0xCC000000))
+                    .clickable { locked = false; lockHint = false }.padding(horizontal = 22.dp, vertical = 14.dp)) {
+                    Text("Ekran kilidi açık mı kalsın? Dokunun: kilidi aç", color = Color.White, fontSize = 15.sp)
+                } else Box(Modifier.align(Alignment.TopEnd).padding(14.dp).clip(RoundedCornerShape(20.dp))
+                    .background(Color(0x88000000)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("Kilitli · iki kez dokunun", color = Color.White, fontSize = 12.sp)
+                }
+            } else if (ui.showControls && !ui.infoOnly && !ui.overlay) {
+                Box(Modifier.align(Alignment.TopEnd).padding(14.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x99000000))
+                    .clickable { locked = true; ui.showControls = false; ui.infoOnly = false }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text("Ekranı kilitle", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (gest.isNotBlank()) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(Color(0xB3000000))
+                .padding(horizontal = 18.dp, vertical = 10.dp)) { Text(gest, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         }
         // kanal değişince yalnız SOL ÜSTTE kanal adı (alt butonlar çıkmaz)
         if (ui.showControls && ui.infoOnly && !ui.overlay) {
