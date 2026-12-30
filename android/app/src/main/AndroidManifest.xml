@@ -38,6 +38,7 @@
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustNothing|stateAlwaysHidden"
             android:theme="@style/Theme.CroxTV" />
         <provider
             android:name="androidx.core.content.FileProvider"

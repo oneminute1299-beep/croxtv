@@ -723,18 +723,22 @@ private fun embeddedTracks(tracks: Tracks?, type: Int): List<Pair<String, Tracks
 private fun MenuDialog(title: String, onClose: () -> Unit = {}, swallowMs: Long = 700, content: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(true) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val ime = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() }; runCatching { ime?.hide() } }
     if (!open) return
     val doClose: () -> Unit = { open = false; onClose() }
     val openedAt = remember { android.os.SystemClock.uptimeMillis() }
     val swallow = Modifier.onKeyEvent { android.os.SystemClock.uptimeMillis() - openedAt < swallowMs }
-    androidx.compose.ui.window.Dialog(onDismissRequest = doClose) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = doClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
         androidx.compose.material3.Surface(color = BgDark, shape = RoundedCornerShape(18.dp), modifier = swallow) {
             Column(Modifier.padding(22.dp).widthIn(min = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Cyan)
                 content { doClose() }
                 ActionButton("Kapat", doClose, requester = first)
             }
+        }
         }
     }
 }
