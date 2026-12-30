@@ -38,9 +38,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-/* GPlayer tarzı görünüm: turuncu kutucuklar, Canlı TV listesi + ön izleme, film bilgileri sayfası. */
+/* GPlayer tarzı görünüm: mavi kutucuklar, Canlı TV listesi + ön izleme, film bilgileri sayfası. */
 
-val GpOrange = Color(0xFFE8590C)
+val GpOrange = Color(0xFF00E5FF)
 val GpBlue = Color(0xFF1E88E5)
 val GpTeal = Color(0xFF26B8A2)
 
@@ -237,7 +237,7 @@ fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                                     }
                                 }
                                 GpButton(if (fav) "★  Favoriden Çıkar" else "☆  Favorilere Ekle",
-                                    Brush.linearGradient(listOf(Color(0xFFEF5350), GpOrange)), null) {
+                                    Brush.linearGradient(listOf(Color(0xFF00C4E0), GpOrange)), null) {
                                     Prefs.toggleFavItem(ctx, movie); favs = Prefs.favIds(ctx)
                                 }
                             }
