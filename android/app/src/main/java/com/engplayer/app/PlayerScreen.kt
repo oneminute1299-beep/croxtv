@@ -729,16 +729,16 @@ private fun MenuDialog(title: String, onClose: () -> Unit = {}, swallowMs: Long 
     val doClose: () -> Unit = { open = false; onClose() }
     val openedAt = remember { android.os.SystemClock.uptimeMillis() }
     val swallow = Modifier.onKeyEvent { android.os.SystemClock.uptimeMillis() - openedAt < swallowMs }
-    androidx.compose.ui.window.Dialog(onDismissRequest = doClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
+    // ayrı pencere yerine oynatıcı ekranının üstünde gösterilir (telefonda ekran kayması/küçülme olmaz)
+    BackHandler { doClose() }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {},
+        contentAlignment = Alignment.Center) {
         androidx.compose.material3.Surface(color = BgDark, shape = RoundedCornerShape(18.dp), modifier = swallow) {
-            Column(Modifier.padding(22.dp).widthIn(min = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(22.dp).widthIn(min = if (BuildConfig.PHONE) 260.dp else 380.dp, max = 460.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Cyan)
                 content { doClose() }
                 ActionButton("Kapat", doClose, requester = first)
             }
-        }
         }
     }
 }

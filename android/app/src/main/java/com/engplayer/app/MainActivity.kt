@@ -352,7 +352,6 @@ class PlayerActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideBars()
-        else android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ tryPip() }, 120)
     }
 
     /** Bazı TV kumandaları CH+/- tuşunu farklı kodla gönderir (PAGE_UP/DOWN, F1/F2 gibi):
@@ -418,6 +417,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (!intent.getBooleanExtra("live", false)) ui.player?.let { if (ui.resumed && it.playbackState != Player.STATE_BUFFERING) Prefs.setResumePos(this, resumeItem, it.currentPosition) }
+        // ana ekrana/başka uygulamaya geçildi: hâlâ oynuyorsa mini pencere (menüler/diyaloglar bunu tetiklemez)
+        if (!isFinishing) tryPip()
     }
 
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */
