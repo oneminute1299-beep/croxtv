@@ -1,6 +1,16 @@
 package com.engplayer.app
 
 import android.content.Context
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import android.content.Intent
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -65,7 +75,7 @@ fun PhoneRoot(branding: Branding, activation: Activation, onSwitch: (Activation)
                 1 -> PhoneCatalog(ctx, p, StreamKind.MOVIE)
                 2 -> PhoneCatalog(ctx, p, StreamKind.SERIES)
                 3 -> PhoneSearch(ctx, p, startKind)
-                else -> PhoneAccount(ctx, activation, onSwitch, onLogout, { addKey++ })
+                else -> PhoneAccount(ctx, branding, activation, onSwitch, onLogout, { addKey++ })
             }
         }
     }
@@ -115,7 +125,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
         if (all.isNotEmpty()) return@LaunchedEffect
         loading = true
         if (p != null && Prefs.allPanels(ctx)) {
-            withContext(Dispatchers.IO) { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = LiveCache.cats
+            coroutineScope { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = LiveCache.cats
         } else {
             val (c, a) = loadKind(ctx, p, StreamKind.LIVE); cats = c; all = a
             LiveCache.cats = c; LiveCache.all = a
@@ -197,12 +207,12 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     }
 }
 
-/** Film / dizi kataloğu: favoriler, kategoriler, panel şeridi ve afiş ızgarası. */
+/** Film / dizi kataloğu: solda kategoriler, sağda arama + büyük afişler (TV düzeni). */
 @Composable
 private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
     var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
-    var open by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var sel by remember { mutableStateOf("") }
     var pf by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -218,94 +228,84 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
     }
     val base = remember(items, pf) { if (pf.isBlank()) items else items.filter { Panels.ownerKey(it) == pf } }
     val baseCats = remember(cats, pf) { if (pf.isBlank()) cats else cats.filter { it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") } }
-    Column(Modifier.fillMaxSize()) {
-        if (loading) CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp))
-        if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-            Text(error, color = Accent, modifier = Modifier.weight(1f)); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
+    val favIds = Prefs.favIds(ctx)
+    val hist = Prefs.history(ctx)
+    val shown = remember(base, sel, hist, kind) {
+        when (sel) {
+            FAV_CAT -> base.filter { "${it.kind}-${it.id}" in favIds }
+            RECENT_CAT -> hist.filter { it.kind == kind }.mapNotNull { h -> base.firstOrNull { it.id == h.id } }.distinctBy { it.id }
+            "" -> base
+            else -> base.filter { it.categoryId == sel }
         }
-        PanelChipsPhone(pf) { pf = it; open = null }
-        OutlinedTextField(q, { q = it }, placeholder = { Text(if (kind == StreamKind.MOVIE) "Film ara…" else "Dizi ara…") }, singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
-        val op = open
-        val allHits = remember(base, q) { if (q.isBlank()) emptyList() else base.filter { it.name.contains(q, true) }.take(300) }
-        if (op == null && q.isNotBlank()) {
-            Text("${allHits.size} sonuç", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp))
-            LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(allHits.size, key = { i -> "q$i-${allHits[i].id}" }) { i ->
-                    val it = allHits[i]
-                    Column(Modifier.clickable { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }) {
-                        AsyncImage(model = it.icon, contentDescription = it.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(.68f).background(Color(0xFF252B34), RoundedCornerShape(8.dp)))
-                        Text(it.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                    }
-                }
-            }
-            return@Column
-        }
-        if (op == null) {
-            val favIds0 = Prefs.favIds(ctx)
-            val hist0 = Prefs.history(ctx)
-            val recent = remember(hist0, kind) { hist0.count { it.kind == kind } }
-            val favN = remember(base, favIds0) { base.count { "${it.kind}-${it.id}" in favIds0 } }
+    }
+    // favoriler en üstte (★ Favoriler seçilmediyse)
+    val favShown = remember(shown, favIds) { shown.filter { "${it.kind}-${it.id}" in favIds } }
+    val ordered = remember(shown, favShown, sel) { if (sel == FAV_CAT) favShown else favShown + shown.filterNot { "${it.kind}-${it.id}" in favIds } }
+    val filtered = remember(ordered, q) { if (q.isBlank()) ordered else ordered.filter { it.name.contains(q, true) } }
+    fun openItem(it: StreamItem) { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(150.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
+            Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 17.sp, fontWeight = FontWeight.Black,
+                color = Cyan, modifier = Modifier.padding(vertical = 8.dp))
+            PanelChipsPhone(pf) { pf = it; sel = "" }
             val entries = buildList<Triple<String, String, Int>> {
+                add(Triple(FAV_CAT, "★ Favorilerim", base.count { "${it.kind}-${it.id}" in favIds }))
                 add(Triple("", "Tümü", base.size))
-                add(Triple(FAV_CAT, "★ Favorilerim", favN))
-                add(Triple(RECENT_CAT, "Son İzlenen", recent))
+                add(Triple(RECENT_CAT, "Son İzlenen", hist.count { it.kind == kind }))
                 baseCats.forEach { c -> add(Triple(c.id, c.name, base.count { it.categoryId == c.id })) }
             }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(entries.size, key = { i -> "k$i-${entries[i].first}" }) { i ->
                     val (id, name, n) = entries[i]
-                    Surface(color = Color(0xFF1A1F26), shape = RoundedCornerShape(3.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clickable { open = id to name }) {
-                        Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, color = if (id == FAV_CAT) Cyan else Color.White, fontSize = 14.sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, fontWeight = if (id == FAV_CAT) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f))
-                            Text(n.toString(), color = Color.Gray, fontSize = 12.sp)
+                    val on = sel == id
+                    Surface(color = if (on) Color(0xFF1E5A73) else Color(0xFF1A1F26), shape = RoundedCornerShape(3.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { sel = id; q = "" }) {
+                        Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (on) Box(Modifier.width(4.dp).height(18.dp).background(Cyan))
+                            Text(name, color = if (on) Cyan else Color.White, fontSize = 13.sp, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f).padding(start = if (on) 6.dp else 0.dp))
+                            Text(n.toString(), color = Color.Gray, fontSize = 11.sp)
                         }
                     }
                 }
             }
         }
-        else {
-            val favIds = Prefs.favIds(ctx)
-            val hist = Prefs.history(ctx)
-            val shown = remember(op, base, kind) {
-                when (op.first) {
-                    FAV_CAT -> base.filter { "${it.kind}-${it.id}" in favIds }
-                    RECENT_CAT -> hist.filter { it.kind == kind }.mapNotNull { h -> base.firstOrNull { it.id == h.id } }.distinctBy { it.id }
-                    "" -> base
-                    else -> base.filter { it.categoryId == op.first }
-                }
-            }
-            val filtered = remember(shown, q) { if (q.isBlank()) shown else shown.filter { it.name.contains(q, true) } }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ open = null }) { Text("‹ Geri", color = Cyan, fontSize = 16.sp) }
-                Text(op.second.uppercase(), color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text("${filtered.size}", color = Color.LightGray, fontSize = 13.sp)
-            }
-            OutlinedTextField(q, { q = it }, placeholder = { Text("Bu kategoride ara…") }, singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)) {
+            Text((if (sel == FAV_CAT) "★ FAVORİLERİM" else if (sel == RECENT_CAT) "SON İZLENEN"
+                else baseCats.firstOrNull { it.id == sel }?.name?.uppercase() ?: "TÜMÜ").uppercase(),
+                color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp))
+            OutlinedTextField(q, { q = it }, placeholder = { Text(if (kind == StreamKind.MOVIE) "Film ara…" else "Dizi ara…") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
-            LazyVerticalGrid(columns = GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filtered.size, key = { i -> "g$i-${filtered[i].id}" }) { i ->
+            Text("${filtered.size} içerik", color = Color.Gray, fontSize = 12.sp)
+            if (loading) CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp))
+            if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(error, color = Accent, modifier = Modifier.weight(1f)); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
+            }
+            LazyVerticalGrid(columns = GridCells.Adaptive(112.dp), Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(filtered.size, key = { i -> "g$i-${filtered[i].id}-${filtered[i].name}" }) { i ->
                     val it = filtered[i]
-                    Column(Modifier.clickable { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }) {
-                        AsyncImage(model = it.icon, contentDescription = it.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(.68f).background(Color(0xFF252B34), RoundedCornerShape(8.dp)))
-                        Text(it.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                    Box {
+                        Column(Modifier.fillMaxWidth().clickable { openItem(it) }) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34))) {
+                                AsyncImage(model = it.icon, contentDescription = it.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize())
+                            }
+                            Text(it.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        if (i < favShown.size && sel != FAV_CAT)
+                            Text("★", color = Color(0xFF171B21), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(5.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp))
                     }
                 }
             }
         }
     }
     movie?.let { m -> if (p != null) GpMovieInfo(ctx, Panels.resolve(m, p), m) { movie = null } }
-    series?.let { s -> if (p != null) SeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
+    series?.let { s -> if (p != null) PhoneSeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
 }
 
 /** Arama: canlı / film / dizi arasında sekme. */
@@ -352,49 +352,130 @@ private fun PhoneSearch(ctx: Context, p: Playlist?, start: StreamKind) {
         }
     }
     movie?.let { m -> if (p != null) GpMovieInfo(ctx, Panels.resolve(m, p), m) { movie = null } }
-    series?.let { s -> if (p != null) SeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
+    series?.let { s -> if (p != null) PhoneSeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
 }
 
-/** Hesabım: hesaplar, hesap ekle, panel birleştirme, güncelleme, çıkış. */
+/** Hesabım: TV'deki gibi Hesaplarım (hesap ekle / sil) + Ayarlar. */
 @Composable
-private fun PhoneAccount(ctx: Context, current: Activation, onSwitch: (Activation) -> Unit, onLogout: () -> Unit, onAddAccount: () -> Unit) {
-    var accounts by remember { mutableStateOf(Prefs.accounts(ctx)) }
-    var allP by remember { mutableStateOf(Prefs.allPanels(ctx)) }
-    var updMsg by remember { mutableStateOf("") }
-    var upd by remember { mutableStateOf<Update.Info?>(null) }
-    val scope = rememberCoroutineScope()
-    fun keyOf(a: Activation) = "${a.type}|${a.server}|${a.username}"
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("HESAPLARIM", fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 12.dp)) }
-        items(accounts.size, key = { i -> "a$i-${keyOf(accounts[i])}" }) { i ->
-            val a = accounts[i]; val cur = keyOf(a) == keyOf(current)
-            Surface(shape = RoundedCornerShape(10.dp), color = if (cur) Color(0xFF172A33) else Color(0xFF1A1E24),
-                modifier = Modifier.fillMaxWidth().clickable { if (!cur) onSwitch(a) }) {
-                Column(Modifier.padding(14.dp)) {
-                    Text((if (cur) "● " else "○ ") + a.name.ifBlank { a.username }, color = if (cur) Cyan else Color.White,
-                        fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text("${a.username}  ·  Bitiş: ${formatExpiry(a.expires)}", color = Color.LightGray, fontSize = 12.sp)
+private fun PhoneAccount(ctx: Context, branding: Branding, current: Activation, onSwitch: (Activation) -> Unit,
+                         onLogout: () -> Unit, onAddAccount: () -> Unit) {
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 600
+    if (!wide) {
+        var showSet by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Chip("Hesaplarım", !showSet) { showSet = false }
+                Chip("Ayarlar", showSet) { showSet = true }
+            }
+            if (showSet) Box(Modifier.weight(1f)) { SettingsScreen(current, current.expires, onLogout, branding, onAddAccount) }
+            else Box(Modifier.weight(1f)) { AccountsScreen(current, onSwitch, onAddAccount) }
+        }
+    } else Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1.3f).fillMaxHeight()) { AccountsScreen(current, onSwitch, onAddAccount) }
+        Box(Modifier.weight(1f).fillMaxHeight()) { SettingsScreen(current, current.expires, onLogout, branding, onAddAccount) }
+    }
+}
+
+/** Telefon dizi detay: üstte afiş+özet (kaydırılır), yanında sezonlar ve bölümler. */
+@Composable
+private fun PhoneSeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () -> Unit) {
+    var seasons by remember { mutableStateOf<List<Season>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var season by remember { mutableIntStateOf(1) }
+    var retry by remember { mutableIntStateOf(0) }
+    var fav by remember { mutableStateOf(Prefs.isFav(ctx, series)) }
+    var info by remember { mutableStateOf(mapOf<String, String>()) }
+    var showFull by remember { mutableStateOf(false) }
+    LaunchedEffect(retry) {
+        loading = true; error = ""
+        runCatching {
+            coroutineScope {
+                val m = async { if (p.type == SourceType.XTREAM) runCatching { XtreamClient(p).seriesMeta(series.id) }.getOrDefault(emptyMap()) else emptyMap() }
+                val s2 = async { Repo.seriesInfo(p, series) }
+                info = m.await(); s2.await()
+            }
+        }.onSuccess { seasons = it; season = it.firstOrNull()?.number ?: 1 }.onFailure { error = it.message ?: "Bölümler yüklenemedi" }
+        loading = false
+    }
+    val curEps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
+    BackHandler { onDismiss() }
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(color = BgDark, modifier = Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // SOL: afiş + bilgi + özet
+                Column(Modifier.width(210.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(series.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                    AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).aspectRatio(1.5f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF252B34)))
+                    Row(Modifier.padding(top = 8.dp)) {
+                        TextButton({ Prefs.toggleFavItem(ctx, series); fav = !fav }) {
+                            Text(if (fav) "★ Favoride" else "☆ Favoriye ekle", color = if (fav) Color(0xFFFFD54F) else Cyan) }
+                        TextButton(onDismiss) { Text("Kapat", color = Color.White) }
+                    }
+                    val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
+                    if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 12.sp)
+                    if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 11.sp, color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
+                    if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 11.sp, color = Color.LightGray)
+                    Text("ÖZET", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    val plot = info["plot"].orEmpty()
+                    Text(plot.ifBlank { if (!loading && info.isEmpty()) "Özet bilgisi bu dizide yok." else "" }, fontSize = 12.sp, lineHeight = 17.sp,
+                        color = if (plot.isBlank()) Color.Gray else Color.White, maxLines = if (showFull) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)
+                    if (plot.length > 220) TextButton({ showFull = !showFull }) { Text(if (showFull) "Özeti kısalt" else "Özetin tamamı", color = Cyan, fontSize = 12.sp) }
+                    Spacer(Modifier.height(12.dp))
+                }
+                // SAĞ: sezonlar + bölümler
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(8.dp)); Text("Bölümler yükleniyor…") }
+                    if (error.isNotBlank()) { Text(error, color = Accent, fontSize = 13.sp); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) } }
+                    if (seasons.isNotEmpty()) {
+                        Text("SEZONLAR (${seasons.size})", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        LazyRow(Modifier.padding(vertical = 6.dp)) {
+                            items(seasons.size, key = { i -> "ss$i-${seasons[i].number}" }) { i ->
+                                val s3 = seasons[i]; val on = season == s3.number
+                                Chip("${s3.number}. Sezon · ${s3.episodes.size} bölüm", on) { season = s3.number }
+                            }
+                        }
+                    }
+                    Text("$season. SEZON  ·  ${curEps.size} bölüm", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                    if (!loading && error.isBlank() && seasons.isNotEmpty() && curEps.isEmpty())
+                        Text("Bu sezonda bölüm bulunamadı. Başka bir sezonu deneyin.", color = Color.LightGray, fontSize = 13.sp)
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(curEps.size, key = { i -> "ep$i-${curEps[i].season}-${curEps[i].id}-${curEps[i].ep}" }) { i ->
+                            val ep = curEps[i]
+                            val epItem = StreamItem(ep.id, "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm", ep.icon.ifBlank { series.icon },
+                                categoryId = "ep", kind = StreamKind.MOVIE)
+                            val epPos = remember(ep.id) { Prefs.resumePos(ctx, epItem) }
+                            Surface(color = Color(0xFF1A1F26), shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                                    ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
+                                        .putExtra("startMs", epPos)
+                                        .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
+                                        .putExtra("url", UrlBuilder.series(p, ep))
+                                        .putExtra("urlA", UrlBuilder.seriesExt(p, ep, "m3u8")).putExtra("urlB", UrlBuilder.seriesExt(p, ep, "mp4")).putExtra("urlC", UrlBuilder.seriesExt(p, ep, "mkv"))
+                                        .putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
+                                        .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
+                                        .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
+                                        .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
+                                }) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(64.dp, 38.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34))) {
+                                        AsyncImage(model = ep.icon.ifBlank { series.icon }, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 12.sp)
+                                        Text(ep.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (epPos > 0) Text("▶ %d:%02d'den devam".format(epPos / 60000, epPos / 1000 % 60), color = Color(0xFFFFD54F), fontSize = 11.sp)
+                                    }
+                                    Text("▶", color = Cyan, fontSize = 18.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        item { Button(onClick = onAddAccount, Modifier.fillMaxWidth()) { Text("＋ Hesap Ekle (Manuel / QR)") } }
-        item {
-            Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFF1A1E24), modifier = Modifier.fillMaxWidth().clickable {
-                val n = !allP; Prefs.setAllPanels(ctx, n); allP = n; Panels.reset()
-                LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = ""
-            }) { Column(Modifier.padding(14.dp)) {
-                Text((if (allP) "☑ " else "☐ ") + "Tüm panelleri birleştir", color = if (allP) Cyan else Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Tüm hesapların kanalları, filmleri ve dizileri tek listede.", color = Color.LightGray, fontSize = 12.sp) } }
-        }
-        item { OutlinedButton(onClick = {
-            updMsg = "Kontrol ediliyor…"
-            scope.launch {
-                val i = Update.check(ctx, skipToday = false)
-                updMsg = if (i == null) "En son sürümdesiniz (${Update.currentVersion(ctx)})" else ""; upd = i
-            }
-        }, Modifier.fillMaxWidth()) { Text(updMsg.ifBlank { "Güncelleme Kontrol Et (${Update.currentVersion(ctx)})" }) } }
-        item { TextButton(onClick = onLogout, Modifier.fillMaxWidth()) { Text("Hesaptan Çıkış Yap", color = Accent) } }
-        item { Spacer(Modifier.height(24.dp)) }
     }
-    upd?.let { UpdateDialog(it) { upd = null } }
 }

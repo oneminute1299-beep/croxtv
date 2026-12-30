@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                         if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset();
                                 LiveCache.save(); LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                                 activatePlaylist(this@MainActivity, a); activation = a },
-                            onLogout = { clearAccount(this@MainActivity); activation = null },
+                            onLogout = { Prefs.removeAccount(this@MainActivity, activation!!); clearAccount(this@MainActivity); activation = null },
                             onAddAccount = { clearAccount(this@MainActivity); activation = null })
                         else DashboardScreen(branding, activation!!, {
                             clearAccount(this@MainActivity)
