@@ -112,7 +112,12 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
         loading = true
         if (p != null && Prefs.allPanels(ctx)) {
             withContext(Dispatchers.IO) { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = LiveCache.cats
-        } else { val (c, a) = loadKind(ctx, p, StreamKind.LIVE); cats = c; all = a }
+        } else {
+            val (c, a) = loadKind(ctx, p, StreamKind.LIVE); cats = c; all = a
+            // oynatıcı içindeki kanal listesi LiveCache'ten okur
+            LiveCache.cats = c; LiveCache.all = a
+            if (p != null) LiveCache.curKey = LiveCache.keyOf(p.server, p.username)
+        }
         loading = false
     }
     val list = remember(all, q, selCat, pf) {
