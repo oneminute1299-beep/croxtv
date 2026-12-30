@@ -483,13 +483,16 @@ fun PlayerScreen(
             val favList = remember(favVer, all) { all.filter { "LIVE-${it.id}" in favIds } }
             val base = remember(pf, all) { if (pf.isBlank()) all else all.filter { Panels.ownerKey(it) == pf } }
             val favBase = remember(favVer, base) { base.filter { "LIVE-${it.id}" in favIds } }
+            val recent10 = remember(favVer, all) { (ui.recent.toList() + Prefs.history(ctx).filter { it.kind == StreamKind.LIVE })
+                .map { h -> all.firstOrNull { it.name == h.name } ?: h }.distinctBy { it.name }.take(10) }
             val list = when {
+                pcat == RECENT_CAT -> recent10
                 pcat == FAV_CAT -> favBase
                 pcat.isBlank() -> base
                 else -> base.filter { it.categoryId == pcat }
             }
             val curId = ui.channels.getOrNull(ui.curIndex)?.id
-            val catName = when (pcat) { FAV_CAT -> "Favorilerim" ; "" -> "Tüm Kanallar"; else -> LiveCache.cats.firstOrNull { it.id == pcat }?.name ?: "Tüm Kanallar" }
+            val catName = when (pcat) { RECENT_CAT -> "Son 10 Kanal"; FAV_CAT -> "Favorilerim" ; "" -> "Tüm Kanallar"; else -> LiveCache.cats.firstOrNull { it.id == pcat }?.name ?: "Tüm Kanallar" }
             val state = rememberLazyListState()
             val chReq = remember { FocusRequester() }
             val scope = rememberCoroutineScope()
@@ -521,7 +524,7 @@ fun PlayerScreen(
             LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
             val phOv = BuildConfig.PHONE
             Row(Modifier.align(Alignment.TopStart).padding(top = if (phOv) 10.dp else 36.dp)
-                .fillMaxHeight(if (phOv) 0.62f else 0.86f).widthIn(max = if (phOv) 420.dp else 1000.dp)
+                .fillMaxHeight(if (phOv) 0.8f else 0.86f).widthIn(max = if (phOv) 420.dp else 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp)
                 .onKeyEvent { e ->
                     val kc = e.nativeKeyEvent.keyCode
@@ -545,6 +548,7 @@ fun PlayerScreen(
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
+                        if (BuildConfig.PHONE) item { SmallCard("⟲ Son 10 Kanal", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
                         item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
                         itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
