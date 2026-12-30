@@ -62,6 +62,8 @@ import java.io.File
 
 /** Oynatıcıdaki kumanda tuşları için durum (MainActivity/PlayerActivity tarafından yönetilir). */
 class PlayerUi {
+    /** mini pencere (PiP) açıkken hiçbir buton/yazı gösterilmez */
+    var isPip by mutableStateOf(false)
     var showControls by mutableStateOf(true)
     /** OK ile açılan kategoriler + kanallar katmanı. CH+/- bilgi çubuğunu gösterir ama katmanı açmaz. */
     var overlay by mutableStateOf(false)
@@ -220,7 +222,9 @@ fun PlayerScreen(
     fun seekPhone(ms: Long) {
         if (live || dur <= 0) return
         pos = (player.currentPosition + ms).coerceIn(0L, dur); player.seekTo(pos)
-        ui.showControls = false; ui.infoOnly = false; ui.lastAct++
+        // sarma sonrası yalnız ilerleme çubuğu kalır, 5 sn sonra kaybolur
+        ui.showControls = true; ui.infoOnly = true; ui.lastAct++
+        gest = (if (ms >= 0) "⏩ +" else "⏪ ") + (ms / 1000) + " sn"
     }
     Box(Modifier.fillMaxSize().background(Color.Black)
         .pointerInput(phone, locked, live) {
@@ -229,7 +233,13 @@ fun PlayerScreen(
             // dokun: +5 sn · uzun bas: kumanda · iki kez dokun: sol -10 sn, sağ +10 sn
             detectTapGestures(
                 onLongPress = { toggleControls() },
-                onTap = { if (!live && dur > 0) { seekPhone(5000L); gest = "⏩ +5 sn" } else toggleControls() },
+                // 1. dokun: sadece ilerleme çubuğu · 2. dokun: sağ +5 sn, sol -5 sn
+                onTap = { off ->
+                    if (live || dur <= 0) toggleControls()
+                    else if (!ui.showControls || ui.infoOnly || ui.overlay) {
+                        ui.overlay = false; ui.quickPanel = false; ui.showControls = true; ui.infoOnly = true; ui.lastAct++
+                    } else seekPhone(if (off.x < size.width / 2f) -5000L else 5000L)
+                },
                 onDoubleTap = { off ->
                     if (!live && dur > 0) seekPhone(if (off.x < size.width / 2f) -10000L else 10000L)
                 })
@@ -301,7 +311,7 @@ fun PlayerScreen(
         if (error.isNotBlank()) Text(error, color = Accent, fontSize = 18.sp, modifier = Modifier.align(Alignment.Center).padding(30.dp))
 
         // kanal adı/saat SOL ÜSTTE; butonlar en altta ince şeritte
-        if (ui.showControls && !ui.infoOnly) {
+        if (ui.showControls && !ui.infoOnly && !ui.isPip) {
             val vs = player.videoSize
             val res = if (vs.width > 0) "${vs.width}X${vs.height}" else "…"
             val catName = LiveCache.cats.firstOrNull { it.id == ui.channels.getOrNull(ui.curIndex)?.categoryId }?.name ?: category
@@ -323,7 +333,7 @@ fun PlayerScreen(
             }
         }
         // ---- telefon: kilit butonu, kilitliyken açma, hareket göstergesi ----
-        if (phone) {
+        if (phone && !ui.isPip) {
             if (locked) {
                 if (lockHint) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color(0xCC000000))
                     .clickable { locked = false; lockHint = false }.padding(horizontal = 22.dp, vertical = 14.dp)) {
@@ -342,7 +352,7 @@ fun PlayerScreen(
                 .padding(horizontal = 18.dp, vertical = 10.dp)) { Text(gest, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         }
         // kanal değişince yalnız SOL ÜSTTE kanal adı (alt butonlar çıkmaz)
-        if (ui.showControls && ui.infoOnly && !ui.overlay) {
+        if (ui.showControls && ui.infoOnly && !ui.overlay && !ui.isPip) {
             val num = if (live && ui.curIndex >= 0) "%04d | ".format(ui.curIndex + 1) else ""
             Column(Modifier.align(Alignment.TopStart).padding(16.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,7 +374,7 @@ fun PlayerScreen(
         }
         // alt kumanda şeridi: yalnız ◄ ile açılır. Film/dizide ilerleme çubuğu YOK (5 sn sarım kullanılır),
         // odak doğrudan "▶ Oynat / Durdur" butonunda başlar.
-        if (ui.showControls && !ui.infoOnly && !ui.overlay) {
+        if (ui.showControls && !ui.infoOnly && !ui.overlay && !ui.isPip) {
             val curItem = ui.curItem
             var favOn by remember { mutableStateOf(false) }
             LaunchedEffect(ui.curIndex, curItem) { favOn = curItem != null && Prefs.isFav(ctx, curItem) }
@@ -473,7 +483,7 @@ fun PlayerScreen(
         }
 
         // Kategoriler + kanallar katmanı (OK ile açılır)
-        if (live && ui.channels.isNotEmpty() && ui.overlay) {
+        if (live && ui.channels.isNotEmpty() && ui.overlay && !ui.isPip) {
             // ilk açılışta oynayan kanalın kategorisi seçili gelir (MyDream: "Kategori: [x/y]")
             var pcat by remember { mutableStateOf(ui.channels.getOrNull(ui.curIndex)?.categoryId ?: "") }
             var pf by remember { mutableStateOf("") }

@@ -409,6 +409,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPip: Boolean, cfg: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPip, cfg)
+        ui.isPip = isInPip
+        if (isInPip) { ui.showControls = false; ui.infoOnly = false; ui.overlay = false; ui.quickPanel = false }
         if (!isInPip) pipWanted = false
         if (!isInPip) runCatching { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
     }
