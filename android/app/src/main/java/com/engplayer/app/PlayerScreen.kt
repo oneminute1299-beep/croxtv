@@ -523,8 +523,8 @@ fun PlayerScreen(
             val curFav = curCh != null && "LIVE-${curCh.id}" in favIds
             LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
             val phOv = BuildConfig.PHONE
-            Row(Modifier.align(Alignment.TopStart).padding(top = if (phOv) 10.dp else 36.dp)
-                .fillMaxHeight(if (phOv) 0.8f else 0.86f).widthIn(max = if (phOv) 420.dp else 1000.dp)
+            Row(Modifier.align(Alignment.TopStart).padding(top = if (phOv) 0.dp else 36.dp)
+                .fillMaxHeight(if (phOv) 1f else 0.86f).widthIn(max = if (phOv) 420.dp else 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp)
                 .onKeyEvent { e ->
                     val kc = e.nativeKeyEvent.keyCode

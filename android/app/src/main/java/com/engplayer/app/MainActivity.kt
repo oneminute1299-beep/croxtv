@@ -372,6 +372,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun pipParams() = android.app.PictureInPictureParams.Builder()
         .setAspectRatio(android.util.Rational(16, 9))
+        .setSourceRectHint(runCatching { val d = window.decorView; android.graphics.Rect(0, 0, d.width, d.height) }.getOrNull())
         .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(true) }
         .build()
 
@@ -386,7 +387,7 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun canPip() = BuildConfig.PHONE && !intent.getBooleanExtra("live", false) && android.os.Build.VERSION.SDK_INT >= 26
+    private fun canPip() = BuildConfig.PHONE && android.os.Build.VERSION.SDK_INT >= 26
 
     override fun onUserLeaveHint() {
         if (!canPip()) return super.onUserLeaveHint()
