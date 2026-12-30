@@ -174,14 +174,14 @@ fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
         runCatching { first.requestFocus() }
     }
     val key = "${movie.kind}-${movie.id}"
+    val fav = key in favs
+    val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
+    var askResume by remember { mutableStateOf(false) }
     if (askResume) AlertDialog(onDismissRequest = { askResume = false },
         title = { Text("Kaldığınız yerden devam edilsin mi?") },
         text = { Text("%s  ·  kaldığınız yer: %d:%02d".format(movie.name, resume / 60000, resume / 1000 % 60)) },
         confirmButton = { TextButton({ askResume = false; onDismiss(); playItem(ctx, p, movie, startMs = resume) }) { Text("Devam Et", color = Cyan, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton({ askResume = false; Prefs.clearResumePos(ctx, movie); onDismiss(); playItem(ctx, p, movie) }) { Text("Baştan Başlat") } })
-    val fav = key in favs
-    val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
-    var askResume by remember { mutableStateOf(false) }
     val title = movie.name
     val year = Regex("\\((\\d{4})\\)|-(\\s*\\d{4})\\s*$").find(title)?.let { it.groupValues[1].ifBlank { it.groupValues[2] }.trim() }
         ?: info["releasedate"]?.take(4).orEmpty()
