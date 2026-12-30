@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
                     val current = activation ?: Prefs.activation(this@MainActivity) ?: return@LaunchedEffect
                     if (current.status != "active") return@LaunchedEffect
                     runCatching { ActivationApi.check(this@MainActivity, DeviceIdentity.mac(this@MainActivity)) }.onSuccess { fresh ->
+                        // cihaz sunucuda kayıtlı değilse (kendi M3U/xtream listesi ya da MAC değişimi)
+                        // yerel giriş KORUNUR; her açılışta tekrar giriş istenmez
+                        if (fresh.status !in setOf("active", "suspended", "expired", "blocked")) return@onSuccess
                         val changed = fresh.status != current.status || fresh.server != current.server ||
                             fresh.url != current.url || fresh.username != current.username || fresh.password != current.password
                         if (changed) { activatePlaylist(this@MainActivity, fresh); activation = fresh }
