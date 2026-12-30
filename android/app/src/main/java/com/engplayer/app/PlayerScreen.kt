@@ -173,6 +173,7 @@ fun PlayerScreen(
     var lockHint by remember { mutableStateOf(false) }
     var gest by remember { mutableStateOf("") }
     val gScope = rememberCoroutineScope()
+    LaunchedEffect(gest) { if (gest.isNotBlank()) { delay(1000); gest = "" } }
     BackHandler {
         if (locked) { locked = false; return@BackHandler }
         if (ui.quickPanel) { ui.quickPanel = false }
@@ -225,7 +226,11 @@ fun PlayerScreen(
         .pointerInput(phone, locked, live) {
             if (!phone || locked) { detectTapGestures { if (locked) { lockHint = true; gScope.launch { delay(3000); lockHint = false } } else toggleControls() }; return@pointerInput }
             // VLC tarzı: iki kez dokun = ±10 sn, yatay sürükle = sar, dikey sağ = ses, dikey sol = parlaklık
-            detectTapGestures(onTap = { toggleControls() }, onDoubleTap = { off ->
+            // dokun: +5 sn · uzun bas: kumanda · iki kez dokun: sol -10 sn, sağ +10 sn
+            detectTapGestures(
+                onLongPress = { toggleControls() },
+                onTap = { if (!live && dur > 0) { seekPhone(5000L); gest = "⏩ +5 sn" } else toggleControls() },
+                onDoubleTap = { off ->
                     if (!live && dur > 0) seekPhone(if (off.x < size.width / 2f) -10000L else 10000L)
                 })
         }
@@ -242,7 +247,7 @@ fun PlayerScreen(
                 var seekTo = -1L
                 while (true) {
                     val ev = awaitPointerEvent(); val ch = ev.changes.firstOrNull() ?: break
-                    if (!ch.pressed) { ch.consume(); break }
+                    if (!ch.pressed) { if (mode != 0) ch.consume(); break }
                     val dx = ch.position.x - last.x; val dy = ch.position.y - last.y; last = ch.position
                     if (mode == 0) {
                         val ax = ch.position.x - down.position.x; val ay = ch.position.y - down.position.y
@@ -274,7 +279,7 @@ fun PlayerScreen(
                             gest = "Parlaklık %" + (b * 100).toInt()
                         }
                     }
-                    ch.consume()
+                    if (mode != 0) ch.consume()
                 }
                 if (mode == 1 && seekTo >= 0) { pos = seekTo; player.seekTo(seekTo); ui.lastAct++ }
                 if (mode != 0) gScope.launch { delay(700); gest = "" }
@@ -514,7 +519,9 @@ fun PlayerScreen(
             val curCh = ui.channels.getOrNull(ui.curIndex)
             val curFav = curCh != null && "LIVE-${curCh.id}" in favIds
             LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
-            Row(Modifier.align(Alignment.TopStart).padding(top = 36.dp).fillMaxHeight(0.86f).widthIn(max = 1000.dp)
+            val phOv = BuildConfig.PHONE
+            Row(Modifier.align(Alignment.TopStart).padding(top = if (phOv) 10.dp else 36.dp)
+                .fillMaxHeight(if (phOv) 0.62f else 0.86f).widthIn(max = if (phOv) 420.dp else 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp)
                 .onKeyEvent { e ->
                     val kc = e.nativeKeyEvent.keyCode
@@ -525,7 +532,7 @@ fun PlayerScreen(
                     }
                     false // kanal listesi açıkken rakamla atlama yok (tam ekranda yapılır)
                 }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(Modifier.width(230.dp)) {
+                Column(Modifier.width(if (BuildConfig.PHONE) 128.dp else 230.dp)) {
                     if (Panels.map.size > 1) {
                         Text("Panel", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(220.dp).padding(bottom = 6.dp)) {
@@ -543,7 +550,7 @@ fun PlayerScreen(
                         itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
                     }
                 }
-                Column(Modifier.width(400.dp)) {
+                Column(Modifier.width(if (BuildConfig.PHONE) 282.dp else 400.dp)) {
                     Text("Kanallar ($(list.size))  ·  $catName", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     if (curCh != null) FocusCard({ Prefs.toggleFavItem(ctx, curCh); favVer++ }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {

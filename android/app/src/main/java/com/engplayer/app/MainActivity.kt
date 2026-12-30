@@ -364,14 +364,37 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Telefonda: film/dizi oynarken uygulamadan çıkılınca küçük pencere (mini oynatıcı). */
+    private var pipWanted = false
+
+    private fun pipParams() = android.app.PictureInPictureParams.Builder()
+        .setAspectRatio(android.util.Rational(16, 9))
+        .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(true) }
+        .build()
+
+    private fun canPip() = BuildConfig.PHONE && !intent.getBooleanExtra("live", false) && android.os.Build.VERSION.SDK_INT >= 26
+
     override fun onUserLeaveHint() {
-        if (!BuildConfig.PHONE || intent.getBooleanExtra("live", false)) return super.onUserLeaveHint()
+        if (!canPip()) return super.onUserLeaveHint()
         val p = ui.player ?: return super.onUserLeaveHint()
-        if (p.isPlaying && android.os.Build.VERSION.SDK_INT >= 26) runCatching {
-            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
-                .setAspectRatio(android.util.Rational(16, 9)).build())
-        }
+        if (p.isPlaying) { pipWanted = true; runCatching { enterPictureInPictureMode(pipParams()) } }
         super.onUserLeaveHint()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Android 12+: eve basınca sistem otomatik küçük pencereye geçirir
+        if (canPip() && android.os.Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(pipParams()) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (android.os.Build.VERSION.SDK_INT >= 24 && !isInPictureInPictureMode) pipWanted = false
+    }
+
+    override fun onPictureInPictureModeChanged(isInPip: Boolean, cfg: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPip, cfg)
+        if (!isInPip) pipWanted = false
+        if (!isInPip) runCatching { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
     }
 
     override fun onPause() {
@@ -400,7 +423,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (isFinishing || isChangingConfigurations) return
-        if (android.os.Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && (isInPictureInPictureMode || (pipWanted && canPip()))) {
             Prefs.setResumeLast(this, true)
         } else if (Prefs.backgroundPlay(this)) {
             Prefs.setResumeLast(this, true)

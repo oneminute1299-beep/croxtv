@@ -122,7 +122,8 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     var retry by remember { mutableIntStateOf(0) }
     var favIds by remember { mutableStateOf(Prefs.favIds(ctx)) }
     val histLive = remember(all) { Prefs.history(ctx).filter { it.kind == StreamKind.LIVE }
-        .mapNotNull { h -> all.firstOrNull { it.id == h.id && it.name == h.name } }.distinctBy { it.id } }
+        .map { h -> all.firstOrNull { it.name == h.name } ?: all.firstOrNull { it.id == h.id } ?: h }
+        .distinctBy { it.name } }
     LaunchedEffect(retry) {
         if (all.isNotEmpty()) return@LaunchedEffect
         loading = true
