@@ -48,7 +48,7 @@ import kotlinx.coroutines.*
 private suspend fun kindItems(p: Playlist, kind: StreamKind) =
     if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind)
 
-private fun formatExpiry(value: String): String {
+internal fun formatExpiry(value: String): String {
     if (value.isBlank()) return "Belirtilmemiş"
     return value.toLongOrNull()?.takeUnless { it == 0L }?.let {
         val millis = if (it < 100000000000L) it * 1000L else it

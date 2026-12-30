@@ -140,7 +140,7 @@ fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Uni
     LaunchedEffect(Unit) { firstFocus.requestFocus() }
     BrandBackground(branding) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth > 850.dp
+            val wide = maxWidth > 640.dp
             val scroll = rememberScrollState()
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 32.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -157,7 +157,7 @@ fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Uni
                     ManualLogin(ctx, onActive)
                 } else {
                     if (wide) Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(250.dp))
+                        Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(320.dp))
                         Column(Modifier.widthIn(max = 500.dp)) {
                             ActivationInfo(mac)
                             ActivationStatus(state, checking, error, generation, { generation++; scope.launch { onRefreshBranding() } }, { exit = true }, onLogout, onActive)
@@ -165,7 +165,7 @@ fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Uni
                     } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         ActivationInfo(mac)
                         Spacer(Modifier.height(16.dp))
-                        Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(190.dp))
+                        Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(260.dp))
                         Spacer(Modifier.height(16.dp))
                         ActivationStatus(state, checking, error, generation, { generation++; scope.launch { onRefreshBranding() } }, { exit = true }, onLogout, onActive)
                     }
@@ -538,7 +538,14 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
     var selfPass by remember { mutableStateOf("") }
     var needPass by remember { mutableStateOf(false) }
     var allowed by remember { mutableStateOf(true) }
+    var resolved by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    // kısa kod girilirse (nokta/eğik çizgi yok) yönetim panelindeki panel kodu aranır
+    fun isCode(s: String) = s.isNotBlank() && !s.contains('.') && !s.contains('/') && !s.contains(':')
+    LaunchedEffect(server) {
+        resolved = ""
+        if (isCode(server)) { delay(500); resolved = runCatching { PanelApi.lookup(server).first }.getOrDefault("") }
+    }
     LaunchedEffect(Unit) { val (ok, np) = SiteApi.info(); allowed = ok; needPass = np; if (!ok) error = "Kendi liste ekleme yönetici tarafından kapatıldı." }
     Column(Modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -548,10 +555,11 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
         BrandedTextField("Hesap adı (opsiyonel)", name, { name = it }, placeholder = "ör. Germany")
         if (type == SourceType.M3U) BrandedTextField("M3U liste adresi", url, { url = it })
         else {
-            BrandedTextField("Sunucu adresi", server, { server = it })
+            BrandedTextField("Sunucu adresi veya panel kodu (ör. 2)", server, { server = it })
             BrandedTextField("Kullanıcı adı", user, { user = it })
             BrandedTextField("Şifre", pass, { pass = it }, password = true)
         }
+        if (resolved.isNotBlank() && type == SourceType.XTREAM) Text("Panel kodu bulundu → " + resolved, color = Cyan, fontSize = 13.sp)
         if (needPass) BrandedTextField("Liste ekleme şifresi (yöneticiden alın)", selfPass, { selfPass = it }, password = true)
         if (error.isNotBlank()) Text(error, color = Accent)
         ActionButton(if (busy) "Bağlanıyor..." else "Giriş Yap", {
@@ -563,6 +571,10 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
                     server = UrlBuilder.clean(server), username = user, password = pass)
                 try {
                     if (needPass || !allowed) SiteApi.checkPass(selfPass)
+                    if (type == SourceType.XTREAM && isCode(server)) {
+                        val s2 = runCatching { PanelApi.lookup(server).first }.getOrNull()?.takeIf { it.isNotBlank() } ?: throw Exception("\"$server\" panel kodu bulunamadı. Sunucu adresini tam yazın (http://ip:8080).")
+                        server = s2
+                    }
                     if (type == SourceType.XTREAM) {
                         if (server.isBlank() || user.isBlank() || pass.isBlank()) throw Exception("Tüm alanları doldurun.")
                         XtreamClient(Playlist(1, name, type, server, user, pass)).authenticate()

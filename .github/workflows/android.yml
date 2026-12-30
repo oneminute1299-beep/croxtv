@@ -37,9 +37,9 @@ jobs:
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
       - name: Adlandır
         run: |
-          ls app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/app-tv-release.apk CROXTV.apk
-          cp app/build/outputs/apk/release/app-phone-release.apk CROXTV-Phone.apk
+          ls -R app/build/outputs/apk/
+          cp app/build/outputs/apk/tv/release/app-tv-release.apk CROXTV.apk
+          cp app/build/outputs/apk/phone/release/app-phone-release.apk CROXTV-Phone.apk
       - uses: actions/upload-artifact@v4
         with:
           name: CROXTV-apk

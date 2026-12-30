@@ -80,18 +80,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Bazı TV kumandaları CH+/- tuşunu farklı kodla gönderir (PAGE_UP/DOWN, F1/F2 gibi):
-     *  odaklı bileşen tuşu tüketmeden önce yakalanır. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (intent.getBooleanExtra("live", false) && event.action == KeyEvent.ACTION_DOWN && ui.channelMenuFor == null) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> return channel(1)
-                KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_F2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> return channel(-1)
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -351,6 +339,18 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
+
+    /** Bazı TV kumandaları CH+/- tuşunu farklı kodla gönderir (PAGE_UP/DOWN, F1/F2 gibi):
+     *  odaklı bileşen tuşu tüketmeden önce yakalanır. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (intent.getBooleanExtra("live", false) && event.action == KeyEvent.ACTION_DOWN && ui.channelMenuFor == null) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> return channel(1)
+                KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_F2, KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> return channel(-1)
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onPause() {
         super.onPause()

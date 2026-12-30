@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -289,6 +291,7 @@ fun PlayerScreen(
                     })
                     if (live) SmallBtn("☰ Kanal Listesi", { ui.overlay = true; ui.showControls = false; ui.infoOnly = false })
                     SmallBtn("⌂ Ana Sayfa", { (ctx as? PlayerActivity)?.exitByUser() })
+                    SmallBtn("✕ Gizle", { ui.showControls = false; ui.infoOnly = false })
                     SmallBtn(listOf("Ekran: Uyarla", "Ekran: Doldur", "Ekran: Geril", "Ekran: Kırp")[resize], { resize = (resize + 1) % 4 })
                     SmallBtn("Altyazı", { showSubMenu = true })
                     SmallBtn("Kalite / Ses", { showTrackMenu = true })

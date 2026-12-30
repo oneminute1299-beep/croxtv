@@ -65,6 +65,17 @@ fun activationQr(mac: String): Bitmap {
 }
 
 object ActivationApi {
+    /** Yönetim panelindeki "panel kodu" (ör. 2, P1) → sunucu adresi. */
+    suspend fun panelServer(code: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("${Net.base}/api/panel/" + java.net.URLEncoder.encode(code.trim(), "UTF-8")).build()
+            XtreamClient.http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@runCatching null
+                org.json.JSONObject(r.body?.string() ?: "{}").optString("server").ifBlank { null }
+            }
+        }.getOrNull()
+    }
+
     suspend fun check(ctx: Context, mac: String): Activation = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("${Net.base}/api/device/${mac.trim()}").build()
         XtreamClient.http.newCall(req).execute().use { response ->
