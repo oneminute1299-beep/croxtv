@@ -36,13 +36,20 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
       - name: Adlandır
-        run: cp app/build/outputs/apk/release/app-release.apk CROXTV.apk
+        run: |
+          ls app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-tv-release.apk CROXTV.apk
+          cp app/build/outputs/apk/release/app-phone-release.apk CROXTV-Phone.apk
       - uses: actions/upload-artifact@v4
         with:
           name: CROXTV-apk
-          path: android/CROXTV.apk
+          path: |
+            android/CROXTV.apk
+            android/CROXTV-Phone.apk
       - name: Release'e ekle (tag ile)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/CROXTV.apk
+          files: |
+            android/CROXTV.apk
+            android/CROXTV-Phone.apk

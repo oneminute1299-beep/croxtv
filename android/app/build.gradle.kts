@@ -18,8 +18,8 @@ android {
         applicationId = "com.crox.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 34
-        versionName = "1.33"
+        versionCode = 35
+        versionName = "1.34"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
         buildConfigField("String", "BRANDING_URL", "\"$apiBase/api/branding\"")
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
@@ -35,6 +35,22 @@ android {
             storePassword = System.getenv("KS_PASS") ?: "engplayer2026"
             keyAlias = System.getenv("KEY_ALIAS") ?: "engplayer"
             keyPassword = System.getenv("KS_PASS") ?: "engplayer2026"
+        }
+    }
+
+    // TV (kumandalı) ve telefon (dokunmatik) için ayrı APK
+    flavorDimensions += "form"
+    productFlavors {
+        create("tv") {
+            dimension = "form"
+            buildConfigField("boolean", "PHONE", "false")
+            buildConfigField("String", "APK_ASSET", "\"CROXTV.apk\"")
+        }
+        create("phone") {
+            dimension = "form"
+            applicationId = "com.crox.tv.phone"
+            buildConfigField("boolean", "PHONE", "true")
+            buildConfigField("String", "APK_ASSET", "\"CROXTV-Phone.apk\"")
         }
     }
 

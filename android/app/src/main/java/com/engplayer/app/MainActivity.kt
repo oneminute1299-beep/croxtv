@@ -24,8 +24,9 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
+        if (BuildConfig.PHONE) runCatching { requestedOrientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE.let { android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE } }
+        if (!BuildConfig.PHONE) WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (!BuildConfig.PHONE) WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
@@ -52,7 +53,12 @@ class MainActivity : ComponentActivity() {
                 }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
                     key(activation!!.username, activation!!.server, activation!!.url) {
-                        DashboardScreen(branding, activation!!, {
+                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset();
+                                LiveCache.save(); LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
+                                activatePlaylist(this@MainActivity, a); activation = a },
+                            onLogout = { clearAccount(this@MainActivity); activation = null },
+                            onAddAccount = { clearAccount(this@MainActivity); activation = null })
+                        else DashboardScreen(branding, activation!!, {
                             clearAccount(this@MainActivity)
                             activation = null
                         }, { finishAffinity() }, onAddAccount = {
@@ -126,6 +132,8 @@ class PlayerActivity : ComponentActivity() {
         active.add(this)
         others.forEach { runCatching { it.stopHard() } }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (BuildConfig.PHONE) { runCatching { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+            WindowInsetsControllerCompat(window, window.decorView).apply { hide(WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

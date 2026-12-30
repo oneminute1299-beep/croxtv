@@ -15,7 +15,8 @@ import java.io.File
 /** Uygulama içinden güncelleme: GitHub son sürümünü kontrol eder, APK'yı indirip kurulum ekranını açar. */
 object Update {
     private const val REPO = "oneminute1299-beep/croxtv"
-    private const val LATEST = "https://github.com/oneminute1299-beep/croxtv/releases/latest/download/CROXTV.apk"
+    private val ASSET get() = BuildConfig.APK_ASSET
+    private val LATEST get() = "https://github.com/oneminute1299-beep/croxtv/releases/latest/download/" + ASSET
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
 
     data class Info(val version: String, val apkUrl: String, val notes: String)
@@ -40,7 +41,7 @@ object Update {
                 var url = LATEST
                 if (assets != null) for (i in 0 until assets.length()) {
                     val a = assets.optJSONObject(i) ?: continue
-                    if (a.optString("name").equals("CROXTV.apk", true)) { url = a.optString("browser_download_url"); break }
+                    if (a.optString("name").equals(ASSET, true)) { url = a.optString("browser_download_url"); break }
                 }
                 Info(o.optString("tag_name").removePrefix("v"), url, o.optString("body"))
             }
@@ -57,7 +58,7 @@ object Update {
 
     suspend fun download(ctx: Context, url: String, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "upd").apply { mkdirs() }
-        val out = File(dir, "CROXTV.apk")
+        val out = File(dir, ASSET)
         val req = Request.Builder().url(url).header("User-Agent", "CROXTV").build()
         XtreamClient.http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw Exception("İndirilemedi (${r.code})")

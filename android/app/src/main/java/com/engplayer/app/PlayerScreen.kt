@@ -204,7 +204,8 @@ fun PlayerScreen(
     var toastVisible by remember { mutableStateOf(false) }
     LaunchedEffect(ui.seekToastId) { if (ui.seekToastId > 0) { toastVisible = true; delay(1200); toastVisible = false } }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black)
+        .pointerInput(Unit) { detectTapGestures { if (!ui.showControls || ui.infoOnly) { ui.showControls = true; ui.infoOnly = false } else ui.showControls = false } }) {
         AndroidView(factory = { c ->
             PlayerView(c).apply {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
