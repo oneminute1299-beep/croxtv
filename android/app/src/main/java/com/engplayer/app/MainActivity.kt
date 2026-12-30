@@ -32,7 +32,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             EngTheme {
-                var activation by remember { mutableStateOf(Prefs.activation(this@MainActivity)) }
+                var activation by remember { mutableStateOf(Prefs.activation(this@MainActivity)
+                    ?: Prefs.accounts(this@MainActivity).firstOrNull { it.status == "active" }
+                        ?.also { activatePlaylist(this@MainActivity, it) }) }
                 var branding by remember { mutableStateOf(Branding()) }
                 LaunchedEffect(Unit) { branding = BrandingLoader.load(this@MainActivity) }
                 LaunchedEffect(activation) {

@@ -82,7 +82,8 @@ object ActivationApi {
             if (!response.isSuccessful) throw Exception("Sunucuya bağlanılamadı (${response.code})")
             val json = response.body?.string() ?: throw Exception("Sunucu yanıtı boş")
             val obj = JSONObject(json)
-            Prefs.activationFromJson(obj.toString()).also { Prefs.setActivation(ctx, it) }
+            // sunucu yanıtı YALNIZ bellekte kontrol edilir; kayıtlı giriş üzerine yazılmaz
+            Prefs.activationFromJson(obj.toString())
         }
     }
 }
