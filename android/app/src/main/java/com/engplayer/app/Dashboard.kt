@@ -376,12 +376,12 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selCat = "" })
-                    Text("Kanallar (${filtered.size})  ·  OK: ön izle  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("Kanallar (${filtered.size})  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
-                            FocusCard({ if (previewIdx == i) onPlay(filtered, i) else previewIdx = i }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
+                            FocusCard({ if (previewIdx == i) onPlay(filtered, i) else previewIdx = i }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp), onFocused = { previewIdx = i }) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
@@ -451,7 +451,13 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         }
     }
     var retry by remember { mutableIntStateOf(0) }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(player) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(e: androidx.media3.common.PlaybackException) { if (retry < 2) scope.launch { delay(1500); retry++ } }
+        }
+        player.addListener(l); onDispose { player.removeListener(l); player.release() }
+    }
     DisposableEffect(lifecycle) {
         val lc = lifecycle?.lifecycle
         val o = LifecycleEventObserver { _, ev -> when (ev) {

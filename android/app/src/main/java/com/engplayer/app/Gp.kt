@@ -92,8 +92,8 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
     }
     val catName = if (catIdx >= 0) cats.getOrNull(catIdx)?.name ?: "Tümü" else "Tüm Kanallar"
     var focused by remember { mutableStateOf(0) }
-    var previewIdx by remember { mutableIntStateOf(-1) } // OK ile önizlemesi açılmış kanal
-    LaunchedEffect(list) { if (previewIdx >= list.size) previewIdx = -1 }
+    var previewIdx by remember { mutableIntStateOf(0) } // üzerinde gezinilen kanal (otomatik önizleme)
+    LaunchedEffect(list) { if (previewIdx >= list.size) previewIdx = 0 }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
@@ -108,7 +108,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
         }
         if (Panels.map.size > 1) PanelChips(pf, { pf = it })
         Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight().background(Color(0xB3121519), RoundedCornerShape(4.dp))) {
+            Column(Modifier.weight(.8f).fillMaxHeight().background(Color(0xB3121519), RoundedCornerShape(4.dp))) {
                 if (loading) { CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp)); Text("Kanallar yükleniyor…", modifier = Modifier.padding(12.dp)) }
                 else if (all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                     Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", retry)
@@ -117,8 +117,8 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                     itemsIndexed(list, key = { i, it -> "c$i-${it.id}" }) { i, ch ->
                         var f by remember { mutableStateOf(false) }
                         val shape = RoundedCornerShape(2.dp)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp)
-                            .onFocusChanged { f = it.isFocused; if (it.isFocused) focused = i }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .onFocusChanged { f = it.isFocused; if (it.isFocused) { focused = i; previewIdx = i } }
                             .focusRequester(if (i == 0) first else remember { FocusRequester() })
                             .border(2.dp, if (f) Color(0x66FFFFFF) else Color.Transparent, shape)
                             .background(if (f) Color(0x33FFFFFF) else Color.Transparent)
@@ -138,7 +138,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                     }
                 }
             }
-            PreviewPane(p, list.getOrNull(previewIdx), previewIdx + 1, list.size, Modifier.weight(1.3f).fillMaxHeight()) { ch ->
+            PreviewPane(p, list.getOrNull(previewIdx), previewIdx + 1, list.size, Modifier.weight(2f).fillMaxHeight()) { ch ->
                 val i = list.indexOf(ch); if (i >= 0) onPlay(list, i)
             }
         }

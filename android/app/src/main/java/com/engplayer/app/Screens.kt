@@ -45,13 +45,13 @@ import java.util.*
 @Composable
 fun FocusCard(
     onClick: () -> Unit, modifier: Modifier = Modifier, requester: FocusRequester? = null,
-    shape: RoundedCornerShape = RoundedCornerShape(12.dp), content: @Composable ColumnScope.() -> Unit
+    shape: RoundedCornerShape = RoundedCornerShape(12.dp), onFocused: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val m = Modifier.clip(shape)
         .background(if (focused) Color(0xFF172A33) else Color(0xFF1A1E24))
         .border(2.dp, if (focused) Cyan else Color.Transparent, shape)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused?.invoke() }
         .clickable(onClick = onClick)
     Column(modifier = if (requester == null) modifier.then(m) else modifier.focusRequester(requester).then(m), content = content)
 }
@@ -191,11 +191,24 @@ private fun ActivationInfo(mac: String) {
     }
 }
 
+/** Marka panelleri + yönetim panelindeki (Worker) tüm paneller: (görünen ad, sunucu, panel kodu). */
+@Composable
+private fun allPanels(branding: Branding): List<Triple<String, String, String>> {
+    val brand = remember(branding.panelsJson) { branding.panelList() }
+    var api by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    LaunchedEffect(Unit) { runCatching { PanelApi.list() }.onSuccess { api = it } }
+    return remember(brand, api) {
+        val b = brand.map { Triple(it.name, it.server, "") }
+        val a = api.map { Triple(it.second.ifBlank { it.first }, "", it.first) }
+        (b + a).distinctBy { if (it.second.isNotBlank()) UrlBuilder.clean(it.second) else "c:" + it.third }
+    }
+}
+
 @Composable
 private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit, onPollRestart: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val panels = remember(branding.panelsJson) { branding.panelList() }
+    val panels = allPanels(branding)
     var code by rememberSaveable(mac) { mutableStateOf("") }
     var name by rememberSaveable(mac) { mutableStateOf("") }
     var details by remember { mutableStateOf<CodeDetails?>(null) }
@@ -213,11 +226,20 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
     var loaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var inbox by remember { mutableStateOf(false) }
-    LaunchedEffect(panels) {
-        if (selectedPanel.isBlank() && server.isBlank() && panels.isNotEmpty()) {
-            selectedPanel = panels.first().name
-            server = panels.first().server
+    fun pickPanel(p: Triple<String, String, String>) {
+        selectedPanel = p.first; boundPanel = true; error = ""
+        if (p.second.isNotBlank()) server = p.second else {
+            server = p.third
+            scope.launch {
+                pcBusy = true
+                runCatching { PanelApi.lookup(p.third) }.onSuccess { (_, sv) -> server = sv }
+                    .onFailure { error = it.message ?: "Panel bulunamadı." }
+                pcBusy = false
+            }
         }
+    }
+    LaunchedEffect(panels) {
+        if (selectedPanel.isBlank() && server.isBlank() && panels.isNotEmpty()) pickPanel(panels.first())
     }
 
     fun checkCode() {
@@ -236,13 +258,10 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                 type = if (info.type.equals("xtream", true)) 1 else 0
                 server = info.server
                 if (type == 1) boundPanel = true
-                selectedPanel = panels.firstOrNull {
-                    UrlBuilder.clean(it.server) == UrlBuilder.clean(info.server)
-                }?.name ?: info.panel
-                if (type == 1 && server.isBlank() && panels.isNotEmpty()) {
-                    selectedPanel = panels.first().name
-                    server = panels.first().server
-                }
+                selectedPanel = panels.firstOrNull { p ->
+                    p.second.isNotBlank() && UrlBuilder.clean(p.second) == UrlBuilder.clean(info.server)
+                }?.first ?: info.panel
+                if (type == 1 && server.isBlank() && panels.isNotEmpty()) pickPanel(panels.first())
             }.onFailure { error = it.message ?: "Kod kontrol edilemedi." }
             checking = false
         }
@@ -317,10 +336,10 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                 Text("Panel seçin", color = Color.LightGray, fontSize = 15.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(panels) { panel ->
-                        FocusCard({ selectedPanel = panel.name; server = panel.server; boundPanel = true; error = "" }) {
-                            Column(Modifier.background(if (selectedPanel == panel.name) Color(0xFF243D48) else Color.Transparent)
+                        FocusCard({ if (!pcBusy) pickPanel(panel) }) {
+                            Column(Modifier.background(if (selectedPanel == panel.first) Color(0xFF243D48) else Color.Transparent)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                Text(panel.name, fontWeight = FontWeight.Bold)
+                                Text(panel.first, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -366,7 +385,7 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                                 username = if (isXt) (x?.second ?: username.trim()) else "",
                                 password = if (isXt) (x?.third ?: password) else "",
                                 panel = if (isXt) selectedPanel.ifBlank {
-                                    panels.firstOrNull { UrlBuilder.clean(it.server) == UrlBuilder.clean(server) }?.name.orEmpty()
+                                    panels.firstOrNull { p -> p.second.isNotBlank() && UrlBuilder.clean(p.second) == UrlBuilder.clean(server) }?.first.orEmpty()
                                 } else ""
                             )
                             // girişten önce hesabı doğrula: hatalı bilgi ya da panel 403 verirse mesaj göster
@@ -398,16 +417,24 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
 private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, onActive: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val panels = remember(branding.panelsJson) { branding.panelList() }
+    val panels = allPanels(branding)
     var type by remember { mutableIntStateOf(0) }
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var server by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var selectedPanel by remember { mutableStateOf(panels.firstOrNull()?.server.orEmpty()) }
+    var selectedPanel by remember { mutableStateOf(panels.firstOrNull { it.second.isNotBlank() }?.second.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    fun pickI(p: Triple<String, String, String>) {
+        selectedPanel = p.first; error = ""
+        if (p.second.isNotBlank()) server = p.second else {
+            server = p.third
+            scope.launch { runCatching { PanelApi.lookup(p.third) }.onSuccess { (_, sv) -> server = sv }
+                .onFailure { error = it.message ?: "Panel bulunamadı." } }
+        }
+    }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
 
@@ -433,7 +460,7 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
                     server = if (isXt) UrlBuilder.clean(x?.first ?: server) else "",
                     username = if (isXt) (x?.second ?: username.trim()) else "",
                     password = if (isXt) (x?.third ?: password) else "",
-                    panel = if (isXt) panels.firstOrNull { UrlBuilder.clean(it.server) == UrlBuilder.clean(server) }?.name.orEmpty() else ""
+                    panel = if (isXt) panels.firstOrNull { p -> p.second.isNotBlank() && UrlBuilder.clean(p.second) == UrlBuilder.clean(server) }?.first.orEmpty() else ""
                 )
                 activatePlaylist(ctx, activation)
                 onActive()
@@ -462,10 +489,10 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
                         Text("Panel seçin", color = Color.LightGray, fontSize = 15.sp)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(panels) { panel ->
-                                FocusCard({ selectedPanel = panel.server; server = panel.server }) {
-                                    Column(Modifier.background(if (UrlBuilder.clean(selectedPanel) == UrlBuilder.clean(panel.server)) Color(0xFF243D48) else Color.Transparent)
+                                FocusCard({ pickI(panel) }) {
+                                    Column(Modifier.background(if (selectedPanel == panel.first) Color(0xFF243D48) else Color.Transparent)
                                         .padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                        Text(panel.name, fontWeight = FontWeight.Bold)
+                                        Text(panel.first, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -473,8 +500,7 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
                     }
                     LaunchedEffect(panels, selectedPanel) {
                         if (selectedPanel.isBlank() && server.isBlank()) {
-                            selectedPanel = panels.firstOrNull()?.server.orEmpty()
-                            server = selectedPanel
+                            panels.firstOrNull { it.second.isNotBlank() }?.let { pickI(it) }
                         }
                     }
                     BrandedTextField("Panel sunucu adresi", server, { server = it; selectedPanel = "" }, placeholder = "https://iptv.sunucu.com:8080")
@@ -543,7 +569,7 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
     var resolved by remember { mutableStateOf("") }
     var panels by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { if (BuildConfig.PHONE) panels = runCatching { PanelApi.list() }.getOrDefault(listOf()) }
+    LaunchedEffect(Unit) { runCatching { PanelApi.list() }.onSuccess { if (it.isNotEmpty()) panels = it } }
     // kısa kod girilirse (nokta/eğik çizgi yok) yönetim panelindeki panel kodu aranır
     fun isCode(s: String) = s.isNotBlank() && !s.contains('.') && !s.contains('/') && !s.contains(':')
     LaunchedEffect(server) {
