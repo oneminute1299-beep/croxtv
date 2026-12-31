@@ -18,8 +18,8 @@ android {
         applicationId = "com.crox.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 55
-        versionName = "1.53"
+        versionCode = 56
+        versionName = "1.54"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
         buildConfigField("String", "BRANDING_URL", "\"$apiBase/api/branding\"")
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")

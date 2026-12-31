@@ -352,8 +352,8 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
     val filtered = remember(ordered, q) { if (q.isBlank()) ordered else ordered.filter { it.name.contains(q, true) } }
     fun openItem(it: StreamItem) { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(160.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
-            Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 17.sp, fontWeight = FontWeight.Black,
+        Column(Modifier.width(170.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
+            Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 19.sp, fontWeight = FontWeight.Black,
                 color = Cyan, modifier = Modifier.padding(vertical = 8.dp))
             PanelChipsPhone(pf) { pf = it; sel = "" }
             val entries = buildList<Triple<String, String, Int>> {
@@ -366,14 +366,15 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
                 items(entries.size, key = { i -> "k$i-${entries[i].first}" }) { i ->
                     val (id, name, n) = entries[i]
                     val on = sel == id
-                    Surface(color = if (on) Color(0xFF1E5A73) else Color(0xFF1A1F26), shape = RoundedCornerShape(3.dp),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { sel = id; q = "" }) {
-                        Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (on) Box(Modifier.width(4.dp).height(18.dp).background(Cyan))
-                            Text(name, color = if (on) Cyan else Color.White, fontSize = 15.sp, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f).padding(start = if (on) 6.dp else 0.dp))
-                            Text(n.toString(), color = Color.Gray, fontSize = 12.sp)
+                    val label = name.replace(Regex("(?i)^TR/(FILM|DIZI|SERIES|SERI)\\s*[►>»-]+\\s*"), "").trim().ifBlank { name }
+                    Surface(color = if (on) Color(0xFF1E5A73) else Color(0xFF262C35), shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { sel = id; q = "" }) {
+                        Row(Modifier.heightIn(min = 50.dp).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (on) Box(Modifier.width(5.dp).height(24.dp).background(Cyan))
+                            Text(label, color = if (on) Cyan else Color.White, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(start = if (on) 8.dp else 4.dp))
+                            Text(n.toString(), color = if (on) Color.White else Color.Gray, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -382,8 +383,8 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
         Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)) {
             Text((if (sel == FAV_CAT) "★ FAVORİLERİM" else if (sel == RECENT_CAT) "SON İZLENEN"
                 else baseCats.firstOrNull { it.id == sel }?.name?.uppercase() ?: "TÜMÜ").uppercase(),
-                color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp))
+                color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp).basicMarquee(initialDelayMillis = 1000, repeatDelayMillis = 2500))
             OutlinedTextField(q, { q = it }, placeholder = { Text(if (kind == StreamKind.MOVIE) "Film ara…" else "Dizi ara…") }, singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
@@ -392,7 +393,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
             if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(error, color = Accent, modifier = Modifier.weight(1f)); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(112.dp), Modifier.fillMaxSize(),
+            LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(filtered.size, key = { i -> "g$i-${filtered[i].id}-${filtered[i].name}" }) { i ->
                     val it = filtered[i]
@@ -402,7 +403,8 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
                                 AsyncImage(model = it.icon, contentDescription = it.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize())
                             }
-                            Text(it.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                            Text(it.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1,
+                                modifier = Modifier.padding(top = 5.dp).basicMarquee(initialDelayMillis = 800, repeatDelayMillis = 1500))
                         }
                         if (i < favShown.size && sel != FAV_CAT)
                             Text("★", color = Color(0xFF171B21), fontSize = 11.sp, fontWeight = FontWeight.Bold,
