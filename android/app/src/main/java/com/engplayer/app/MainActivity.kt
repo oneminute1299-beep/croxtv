@@ -372,7 +372,7 @@ class PlayerActivity : ComponentActivity() {
     private fun pipParams() = android.app.PictureInPictureParams.Builder()
         .setAspectRatio(android.util.Rational(16, 9))
         .setSourceRectHint(runCatching { val d = window.decorView; android.graphics.Rect(0, 0, d.width, d.height) }.getOrNull())
-        .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(true) }
+        .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(Prefs.backgroundPlay(applicationContext)) }
         .build()
 
     private fun tryPip() {
@@ -386,7 +386,7 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun canPip() = BuildConfig.PHONE && android.os.Build.VERSION.SDK_INT >= 26
+    private fun canPip() = BuildConfig.PHONE && android.os.Build.VERSION.SDK_INT >= 26 && Prefs.backgroundPlay(this)
 
     override fun onUserLeaveHint() {
         if (!canPip()) return super.onUserLeaveHint()
@@ -420,6 +420,8 @@ class PlayerActivity : ComponentActivity() {
         // ana ekrana/başka uygulamaya geçildi: hâlâ oynuyorsa mini pencere (menüler/diyaloglar bunu tetiklemez)
         val screenOff = !(getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
         if (!isFinishing && !screenOff) tryPip()
+        // arka plan oynatma KAPALI: uygulamadan çıkınca ses beklemeden dursun
+        if (!isFinishing && !screenOff && !canPip() && !Prefs.backgroundPlay(this)) ui.player?.pause()
     }
 
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */

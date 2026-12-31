@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.type
@@ -361,8 +362,16 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(fmt(pos), color = Color.White, fontSize = if (BuildConfig.PHONE) 18.sp else 14.sp, fontWeight = FontWeight.Bold)
-                    androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
-                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(if (BuildConfig.PHONE) 10.dp else 6.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
+                    if (phone) Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(32.dp)
+                        .pointerInput(dur) {
+                            val go = { x: Float -> if (size.width > 0) { ui.seek((x / size.width * dur).toLong() - pos); ui.lastAct++ } }
+                            detectHorizontalDragGestures(onDragStart = { go(it.x) }, onHorizontalDrag = { c, _ -> go(c.position.x) })
+                        }.pointerInput(dur) { detectTapGestures { o -> if (dur > 0) { ui.seek((o.x / size.width * dur).toLong() - pos); ui.lastAct++ } } },
+                        contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(10.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
+                    } else androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(6.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
                     Text(fmt(dur), color = Color.White, fontSize = if (BuildConfig.PHONE) 18.sp else 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
