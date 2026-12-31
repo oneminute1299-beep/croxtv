@@ -570,6 +570,8 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
     var panels by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { PanelApi.list() }.onSuccess { if (it.isNotEmpty()) panels = it } }
+    // panel adı yazıldıysa (ör. "Germany") koda çevir
+    fun byName(x: String) = panels.firstOrNull { it.second.equals(x.trim(), true) }?.first
     // kısa kod girilirse (nokta/eğik çizgi yok) yönetim panelindeki panel kodu aranır
     fun isCode(s: String) = s.isNotBlank() && !s.contains('.') && !s.contains('/') && !s.contains(':')
     LaunchedEffect(server) {
@@ -616,13 +618,19 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
                         server = s2
                     }
                     if (type == SourceType.XTREAM) {
+                        byName(server)?.let { server = it }
+                        if (isCode(server)) {
+                            val s2 = runCatching { PanelApi.lookup(server).second }.getOrNull()
+                            if (s2.isNullOrBlank()) throw Exception("\"" + server + "\" paneli bulunamadı. Panellerden seçin ya da sunucu adresini tam yazın (http://ip:8080).")
+                            server = s2
+                        }
                         if (server.isBlank() || user.isBlank() || pass.isBlank()) throw Exception("Tüm alanları doldurun.")
                         XtreamClient(Playlist(1, name, type, server, user, pass)).authenticate()
                     } else if (url.isBlank()) throw Exception("M3U adresini girin.")
                     activatePlaylist(ctx, a)
                     onAdded(a)
                     onActive()
-                } catch (e: Exception) { error = e.message ?: "Giriş başarısız" }
+                } catch (e: Exception) { error = if (e is java.net.UnknownHostException) "Sunucu adresi bulunamadı: " + (e.message ?: "") + " — Panellerden seçin." else (e.message ?: "Giriş başarısız") }
                 busy = false
             }
         })

@@ -283,6 +283,7 @@ export default {
         const pc = decodeURIComponent(match[1]).trim();
         let p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE panel_code = ? AND active = 1").bind(pc));
         if (!p && /^\d+$/.test(pc)) p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE id = ? AND active = 1").bind(Number(pc)));
+        if (!p) p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE lower(trim(name)) = lower(?) AND active = 1 ORDER BY sort_order, id LIMIT 1").bind(pc));
         if (!p) return json(env, { status: "error", message: "Panel kodu bulunamadı." }, 404);
         return json(env, { status: "ok", id: p.id, name: p.name, server: p.server });
       }

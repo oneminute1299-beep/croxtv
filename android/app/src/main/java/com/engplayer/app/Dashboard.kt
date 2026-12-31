@@ -692,13 +692,21 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
     var state by remember { mutableStateOf(Activation()) }
     var error by remember { mutableStateOf("") }
     BackHandler { if (mode != 0) mode = 0 else onBack() }
+    // QR modunda: cihazda zaten kayıtlı hesap hemen kapatmasın; YENİ bir giriş beklenir
+    var baseline by remember { mutableStateOf<String?>(null) }
+    fun sig(a: Activation) = listOf(a.type, a.server, a.username, a.password, a.url).joinToString("|")
     LaunchedEffect(mode) {
         if (mode != 1) return@LaunchedEffect
+        baseline = null
+        val first0 = runCatching { ActivationApi.check(ctx, mac) }.getOrNull()
+        state = first0 ?: Activation(); error = ""
+        baseline = first0?.let { sig(it) }
+        delay(1500)
         while (isActive) {
             runCatching { ActivationApi.check(ctx, mac) }.onSuccess {
                 state = it
                 error = ""
-                if (it.status == "active") { Prefs.saveAccount(ctx, it); onDone(it); return@LaunchedEffect }
+                if (it.status == "active" && baseline != null && sig(it) != baseline) { Prefs.saveAccount(ctx, it); onDone(it); return@LaunchedEffect }
             }.onFailure { error = "Bağlantı kurulamadı: " + it.message }
             delay(4000)
         }
