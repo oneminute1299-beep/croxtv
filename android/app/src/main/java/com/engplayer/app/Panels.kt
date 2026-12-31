@@ -158,14 +158,18 @@ object Panels {
 
     /** Birleşik canlı listesi (LiveCache'i doldurur). */
     suspend fun loadLive(ctx: Context, p: Playlist) = withContext(Dispatchers.IO) {
+        val pls = playlistsOf(ctx)
+        val errs = java.util.Collections.synchronizedList(mutableListOf<String>())
         val (cats, all) = coroutineScope {
-            val pls = playlistsOf(ctx)
-            val c = async { pls.flatMap { pl -> runCatching { Repo.categories(pl, StreamKind.LIVE).map { tagCat(pl, it) } }.getOrDefault(emptyList()) } }
+            val c = async { pls.flatMap { pl -> runCatching { Repo.categories(pl, StreamKind.LIVE).map { tagCat(pl, it) } }
+                .onFailure { errs += pl.name + ": " + (it.message ?: "hata") }.getOrDefault(emptyList()) } }
             val a = async { coroutineScope {
-                pls.map { pl -> async { runCatching { itemsOf(pl, StreamKind.LIVE).map { tagItem(pl, it) } }.getOrDefault(emptyList()) } }.flatMap { it.await() }
+                pls.map { pl -> async { runCatching { itemsOf(pl, StreamKind.LIVE).map { tagItem(pl, it) } }
+                    .onFailure { errs += pl.name + ": " + (it.message ?: "hata") }.getOrDefault(emptyList()) } }.flatMap { it.await() }
             } }
             c.await() to a.await()
         }
+        LiveCache.err = errs.joinToString("\n").take(300)
         LiveCache.cats = cats; LiveCache.all = all; LiveCache.curKey = "ALL"
     }
 

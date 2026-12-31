@@ -117,6 +117,13 @@ private suspend fun loadKind(ctx: Context, p: Playlist?, kind: StreamKind): Pair
             .getOrDefault(emptyList<Category>() to emptyList())
     }
 
+private suspend fun loadKindErr(ctx: Context, p: Playlist, kind: StreamKind): Triple<List<Category>, List<StreamItem>, String> =
+    withContext(Dispatchers.IO) {
+        var e = ""
+        runCatching { applyCatPrefs(ctx, kind, Panels.categories(ctx, p, kind)) to Panels.items(ctx, p, kind) }
+            .fold({ Triple(it.first, it.second, "") }, { e = it.message ?: it.toString(); Triple(emptyList(), emptyList(), e) })
+    }
+
 /** Canlı TV: solda kategoriler (favorilerim / tüm kanallar / kategoriler), sağda kanal listesi. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -128,16 +135,18 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     var cats by remember { mutableStateOf(LiveCache.cats.ifEmpty { DiskCache.loadCats(ctx, "PK:cats:LIVE").orEmpty() }) }
     var loading by remember { mutableStateOf(all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
+    var err by remember { mutableStateOf("") }
     var favIds by remember { mutableStateOf(Prefs.favIds(ctx)) }
     val histLive = remember(all) { Prefs.history(ctx).filter { it.kind == StreamKind.LIVE }
         .map { h -> all.firstOrNull { it.name == h.name } ?: all.firstOrNull { it.id == h.id } ?: h }
         .distinctBy { it.name } }
     LaunchedEffect(retry) {
         loading = all.isEmpty()
+        err = ""
         if (p != null && Prefs.allPanels(ctx)) {
-            coroutineScope { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = applyCatPrefs(ctx, StreamKind.LIVE, LiveCache.cats)
+            coroutineScope { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = applyCatPrefs(ctx, StreamKind.LIVE, LiveCache.cats); err = LiveCache.err
         } else if (p != null) {
-            val (c, a) = loadKind(ctx, p, StreamKind.LIVE); cats = c; all = a
+            val (c, a, e) = loadKindErr(ctx, p, StreamKind.LIVE); cats = c; all = a; err = e
             LiveCache.cats = c; LiveCache.all = a
             LiveCache.curKey = LiveCache.keyOf(p.server, p.username)
         }
@@ -194,7 +203,10 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
             if (loading) { CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp)) }
             if (!loading && all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Kanallar yüklenemedi", color = Accent)
+                    if (err.isNotBlank()) Text(err, color = Color(0xFFFF8A80), fontSize = 12.sp)
+                }
                 TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
             }
             LazyColumn(Modifier.fillMaxSize()) {

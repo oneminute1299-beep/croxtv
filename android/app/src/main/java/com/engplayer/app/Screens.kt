@@ -608,15 +608,8 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
             if (!busy && !allowed) { error = "Kendi liste ekleme yönetici tarafından kapatıldı."; return@ActionButton }
             if (!busy) scope.launch {
                 busy = true; error = ""
-                val a = Activation(status = "active", name = name.ifBlank { "Test üyeliği" },
-                    type = if (type == SourceType.M3U) "m3u" else "xtream", url = url,
-                    server = UrlBuilder.clean(server), username = user, password = pass)
                 try {
                     if (needPass || !allowed) SiteApi.checkPass(selfPass)
-                    if (type == SourceType.XTREAM && isCode(server)) {
-                        val s2 = runCatching { PanelApi.lookup(server).first }.getOrNull()?.takeIf { it.isNotBlank() } ?: throw Exception("\"$server\" panel kodu bulunamadı. Sunucu adresini tam yazın (http://ip:8080).")
-                        server = s2
-                    }
                     if (type == SourceType.XTREAM) {
                         byName(server)?.let { server = it }
                         if (isCode(server)) {
@@ -627,6 +620,10 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
                         if (server.isBlank() || user.isBlank() || pass.isBlank()) throw Exception("Tüm alanları doldurun.")
                         XtreamClient(Playlist(1, name, type, server, user, pass)).authenticate()
                     } else if (url.isBlank()) throw Exception("M3U adresini girin.")
+                    val a = Activation(status = "active", name = name.ifBlank { "Test üyeliği" },
+                        type = if (type == SourceType.M3U) "m3u" else "xtream", url = url,
+                        server = UrlBuilder.clean(server), username = user, password = pass,
+                        panel = panels.firstOrNull { it.first.equals(UrlBuilder.clean(server), true) }?.second.orEmpty())
                     activatePlaylist(ctx, a)
                     onAdded(a)
                     onActive()

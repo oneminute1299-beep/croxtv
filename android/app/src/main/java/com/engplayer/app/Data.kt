@@ -425,6 +425,7 @@ object Session {
 
 /** TV kumandasıyla kanal değiştirmek için son açılan canlı kanal listesi. */
 object LiveCache {
+    var err: String = ""
     /** Her hesap (panel) için ayrı liste önbelleği: hesaplar arası geçiş anında olur. */
     private class Snap(val list: List<StreamItem>, val all: List<StreamItem>, val cats: List<Category>, val index: Int)
     private val snaps = java.util.concurrent.ConcurrentHashMap<String, Snap>()
