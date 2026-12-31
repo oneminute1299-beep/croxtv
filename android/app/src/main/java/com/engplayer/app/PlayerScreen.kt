@@ -97,6 +97,7 @@ class PlayerUi {
     /** Her tuş basışı/odak değişiminde artar; kumanda gizleme süresi buradan baştan sayar. */
     var lastAct by mutableIntStateOf(0)
     fun seek(ms: Long) { player?.let { it.seekTo((it.currentPosition + ms).coerceAtLeast(0)) } }
+    fun seekToMs(ms: Long) { player?.let { it.seekTo(ms.coerceIn(0, maxOf(0, it.duration))) } }
 }
 
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
@@ -364,9 +365,9 @@ fun PlayerScreen(
                     Text(fmt(pos), color = Color.White, fontSize = if (BuildConfig.PHONE) 18.sp else 14.sp, fontWeight = FontWeight.Bold)
                     if (phone) Box(Modifier.weight(1f).padding(horizontal = 12.dp).height(32.dp)
                         .pointerInput(dur) {
-                            val go = { x: Float -> if (size.width > 0) { ui.seek((x / size.width * dur).toLong() - pos); ui.lastAct++ } }
-                            detectHorizontalDragGestures(onDragStart = { go(it.x) }, onHorizontalDrag = { c, _ -> go(c.position.x) })
-                        }.pointerInput(dur) { detectTapGestures { o -> if (dur > 0) { ui.seek((o.x / size.width * dur).toLong() - pos); ui.lastAct++ } } },
+                            detectHorizontalDragGestures(onDragStart = { ui.lastAct++ },
+                                onHorizontalDrag = { c, _ -> if (size.width > 0) { ui.seekToMs((c.position.x / size.width * dur).toLong()); ui.lastAct++ } })
+                        }.pointerInput(dur) { detectTapGestures { o -> if (size.width > 0) { ui.seekToMs((o.x / size.width * dur).toLong()); ui.lastAct++ } } },
                         contentAlignment = Alignment.Center) {
                         androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(10.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
