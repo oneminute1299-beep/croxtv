@@ -39,6 +39,13 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 /** CROX TV telefon sürümü: parmakla kullanılan alt sekmeli arayüz (TV sürümünden bağımsız). */
 @Composable
@@ -145,8 +152,11 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
             (selCat.isBlank() || (if (selCat == FAV_CAT) isFav(it) else it.categoryId == selCat)) &&
             (q.isBlank() || it.name.contains(q, true)) }
     }
+    var prevSel by remember { mutableStateOf<StreamItem?>(null) }
+    LaunchedEffect(list) { if (list.none { it.id == prevSel?.id && it.name == prevSel?.name }) prevSel = list.firstOrNull() }
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 640
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(140.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
+        Column(Modifier.width(150.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
             PanelChipsPhone(pf) { pf = it; selCat = "" }
             val favCount = remember(all, favIds) { all.count(isFav) }
             val entries = buildList<Triple<String, String, Int>> {
@@ -190,7 +200,8 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                 items(list.size, key = { i -> "l$i-${list[i].id}-${list[i].name}" }) { i ->
                     val ch = list[i]
                     val fav = isFav(ch)
-                    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { playItem(ctx, p ?: return@combinedClickable, ch, list) },
+                    Row(Modifier.fillMaxWidth().background(if (wide && prevSel?.id == ch.id && prevSel?.name == ch.name) Color(0xFF1E5A73) else Color.Transparent)
+                            .combinedClickable(onClick = { prevSel = ch }, onDoubleClick = { playItem(ctx, p ?: return@combinedClickable, ch, list) },
                             onLongClick = {
                                 Prefs.toggleFavItem(ctx, ch); favIds = Prefs.favIds(ctx)
                                 android.widget.Toast.makeText(ctx, if (isFav(ch)) "★ Favorilere eklendi" else "Favoriden çıkarıldı",
@@ -211,7 +222,96 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                 }
             }
         }
+        if (wide) PhonePreview(p, prevSel, Modifier.width(300.dp).fillMaxHeight().padding(end = 8.dp),
+            onPlay = { val ch = prevSel; if (ch != null && p != null) playItem(ctx, p, ch, list) })
     }
+}
+
+/** Kanal önizleme + EPG (telefon, yatay ekran). */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun PhonePreview(p: Playlist?, item: StreamItem?, modifier: Modifier, onPlay: () -> Unit) {
+    val ctx = LocalContext.current
+    val lifecycle = ctx as? androidx.lifecycle.LifecycleOwner
+    val player = remember {
+        ExoPlayer.Builder(ctx).build().apply {
+            volume = 0f
+            repeatMode = Player.REPEAT_MODE_OFF
+            addListener(object : Player.Listener { override fun onPlayerError(e: androidx.media3.common.PlaybackException) {} })
+        }
+    }
+    var retry by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    DisposableEffect(lifecycle) {
+        val lc = lifecycle?.lifecycle
+        val o = LifecycleEventObserver { _, ev -> when (ev) {
+            Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> player.pause()
+            Lifecycle.Event.ON_RESUME -> player.play(); else -> {} } }
+        lc?.addObserver(o); onDispose { lc?.removeObserver(o) }
+    }
+    LaunchedEffect(item, p, retry) {
+        player.stop(); player.clearMediaItems()
+        val it = item ?: return@LaunchedEffect
+        val pl = p ?: return@LaunchedEffect
+        runCatching {
+            player.setMediaItem(MediaItem.fromUri(streamUrl(Panels.resolve(it, pl), it)))
+            player.prepare(); player.play()
+        }
+    }
+    var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
+    var epgLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(item, p) {
+        epg = emptyList()
+        val ch = item ?: return@LaunchedEffect
+        val fb = p ?: return@LaunchedEffect
+        val pl = Panels.resolve(ch, fb)
+        if (pl.type == SourceType.M3U) return@LaunchedEffect
+        epgLoading = true
+        epg = runCatching { Repo.epg(pl, ch) }.getOrDefault(emptyList())
+        epgLoading = false
+    }
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
+            if (item != null) AndroidView(factory = { v -> PlayerView(v).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS) } },
+                update = { it.player = player }, modifier = Modifier.fillMaxSize())
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Kanal seçin", color = Color.Gray, fontSize = 14.sp) }
+            if (item != null) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(model = item.icon, contentDescription = null, modifier = Modifier.size(30.dp, 22.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+                Spacer(Modifier.width(8.dp))
+                Text(item.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Surface(shape = RoundedCornerShape(16.dp), color = Cyan, modifier = Modifier.clickable { onPlay() }) {
+                    Text("▶ Tam ekran", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("YAYIN AKIŞI", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (epgLoading) CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(10.dp).size(22.dp))
+        if (!epgLoading && epg.isEmpty()) Text(if (item == null) "" else "EPG bilgisi yok", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
+            items(epg.size, key = { i -> "e$i-${epg[i].start}-${epg[i].title}" }) { i ->
+                val e = epg[i]
+                val now = epgEpoch(e.start)?.let { st -> System.currentTimeMillis() / 1000 in st..(epgEpoch(e.end) ?: st) } == true
+                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(6.dp))
+                    .background(if (now) Color(0xFF1E5A73) else Color(0xFF1A1F26)).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(epgTime(e.start) + " - " + epgTime(e.end), color = if (now) Cyan else Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (now) { Spacer(Modifier.width(6.dp)); Text("ŞİMDİ", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.background(Cyan, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) }
+                    }
+                    Text(e.title.ifBlank { "Program" }, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+    }
+}
+
+private fun epgEpoch(s: String): Long? = s.trim().toLongOrNull() ?: runCatching {
+    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).apply { isLenient = true }.parse(s.trim())?.time?.div(1000) }.getOrNull()
+
+private fun epgTime(s: String): String {
+    val t = epgEpoch(s) ?: return ""
+    return java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t * 1000))
 }
 
 /** Film / dizi kataloğu: solda kategoriler, sağda arama + büyük afişler (TV düzeni). */
@@ -251,7 +351,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
     val filtered = remember(ordered, q) { if (q.isBlank()) ordered else ordered.filter { it.name.contains(q, true) } }
     fun openItem(it: StreamItem) { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(150.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
+        Column(Modifier.width(160.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
             Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 17.sp, fontWeight = FontWeight.Black,
                 color = Cyan, modifier = Modifier.padding(vertical = 8.dp))
             PanelChipsPhone(pf) { pf = it; sel = "" }
@@ -269,10 +369,10 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { sel = id; q = "" }) {
                         Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (on) Box(Modifier.width(4.dp).height(18.dp).background(Cyan))
-                            Text(name, color = if (on) Cyan else Color.White, fontSize = 13.sp, maxLines = 2,
+                            Text(name, color = if (on) Cyan else Color.White, fontSize = 15.sp, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.weight(1f).padding(start = if (on) 6.dp else 0.dp))
-                            Text(n.toString(), color = Color.Gray, fontSize = 11.sp)
+                            Text(n.toString(), color = Color.Gray, fontSize = 12.sp)
                         }
                     }
                 }
