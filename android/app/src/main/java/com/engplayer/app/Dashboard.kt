@@ -379,7 +379,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
-                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i } }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp), onFocused = { previewIdx = i }) {
+                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i } }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
@@ -469,13 +469,13 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         lc?.addObserver(o); onDispose { lc?.removeObserver(o) }
     }
     LaunchedEffect(ch?.id, p, retry) {
-        player.stop(); player.clearMediaItems()
-        val c = ch ?: return@LaunchedEffect
-        delay(300)
+        val c = ch ?: run { player.pause(); player.clearMediaItems(); return@LaunchedEffect }
+        delay(250) // hızlı geçişte yalnız son seçilen kanal hazırlanır
         runCatching {
             val u = streamUrl(Panels.resolve(c, p), c)
             val mime = if (u.contains(".m3u8", true) || u.contains("type=m3u", true)) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null
-            player.setMediaItem(MediaItem.Builder().setUri(u).setMimeType(mime).build())
+            pErr = ""; pState = 0
+            player.setMediaItem(MediaItem.Builder().setUri(u).setMimeType(mime).build()) // eski yayın hemen bırakılır
             player.prepare(); player.playWhenReady = true
         }
     }

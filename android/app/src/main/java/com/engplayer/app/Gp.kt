@@ -119,7 +119,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                         var f by remember { mutableStateOf(false) }
                         val shape = RoundedCornerShape(2.dp)
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                            .onFocusChanged { f = it.isFocused; if (it.isFocused) { focused = i; previewIdx = i } }
+                            .onFocusChanged { f = it.isFocused; if (it.isFocused) focused = i }
                             .focusRequester(if (i == 0) first else remember { FocusRequester() })
                             .border(2.dp, if (f) Color(0x66FFFFFF) else Color.Transparent, shape)
                             .background(if (f) Color(0x33FFFFFF) else Color.Transparent)
