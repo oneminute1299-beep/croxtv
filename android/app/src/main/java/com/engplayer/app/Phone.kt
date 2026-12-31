@@ -395,7 +395,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val posterH = ((maxHeight - 50.dp) / 2).coerceAtLeast(90.dp)
-            LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 4 else 2), Modifier.fillMaxSize(),
+            LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 7 else 3), Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(filtered.size, key = { i -> "g$i-${filtered[i].id}-${filtered[i].name}" }) { i ->
                     val it = filtered[i]
