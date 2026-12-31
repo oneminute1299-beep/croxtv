@@ -8,6 +8,9 @@ object PlayerHandoff {
     @Volatile private var holder: androidx.media3.exoplayer.ExoPlayer? = null
     @Volatile private var claimed: androidx.media3.exoplayer.ExoPlayer? = null
 
+    /** Tam ekran oynatıcıyı devraldı mı (önizleme onu duraklatmamalı). */
+    fun isClaimed(p: androidx.media3.exoplayer.ExoPlayer?) = p != null && claimed === p
+
     fun mediaId(p: androidx.media3.common.Player?) = runCatching { p?.currentMediaItem?.mediaId }.getOrNull()
 
     /** Aynı yayın için hazır oynatıcı varsa alınır (sahipliği devralınır). */

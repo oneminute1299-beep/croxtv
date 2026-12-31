@@ -221,7 +221,7 @@ fun PlayerScreen(
     LaunchedEffect(ui.infoOnly, ui.curSeq, ui.curIndex, title, ui.overlay, ui.lastAct) {
         if (ui.showControls && ui.infoOnly && !ui.overlay) {
             delay(if (live) 4000 else 5000)
-            if (ui.infoOnly && !ui.overlay) { ui.showControls = false; ui.infoOnly = false }
+            if (ui.infoOnly && !ui.overlay && !ui.barFocused) { ui.showControls = false; ui.infoOnly = false }
         }
     }
     // 5 sn sarım göstergesi

@@ -339,14 +339,17 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     val ctx = LocalContext.current
     // hafızada yoksa diskteki son liste ANINDA gösterilir; ağdan güncelleme arka planda
     run {
-        if (LiveCache.all.isEmpty()) DiskCache.loadItems(ctx, "PK:items:LIVE")?.let { LiveCache.all = it
-            DiskCache.loadCats(ctx, "PK:cats:LIVE")?.let { c -> LiveCache.cats = c } }
+        if (LiveCache.all.isEmpty()) DiskCache.loadItems(ctx, "PK:items:LIVE")?.takeIf { it.isNotEmpty() }?.let { it0 ->
+            LiveCache.all = it0
+            DiskCache.loadCats(ctx, "PK:cats:LIVE")?.let { c -> LiveCache.cats = c }
+            // diskteki liste geçerli: açılışta ağdan yeniden çekilmesin
+            LiveCache.curKey = if (Prefs.allPanels(ctx)) "ALL" else LiveCache.keyOf(p.server, p.username); LiveCache.save() }
     }
     var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(retry) {
         if (LiveCache.all.isEmpty() || (Prefs.allPanels(ctx) && LiveCache.curKey != "ALL")) {
-            loading = LiveCache.all.isEmpty()
+            loading = LiveCache.all.isEmpty(); if (!loading) delay(1500) // liste gösterildikten sonra arka planda güncelle
             runCatching {
                 if (Prefs.allPanels(ctx)) Panels.loadLive(ctx, p) else {
                     coroutineScope {
@@ -477,7 +480,8 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
     DisposableEffect(lifecycle) {
         val lc = lifecycle?.lifecycle
         val o = LifecycleEventObserver { _, ev -> when (ev) {
-            Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> player.pause()
+            // tam ekran devraldıysa duraklatma (siyah ekran olmasın)
+            Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> if (!PlayerHandoff.isClaimed(player)) player.pause()
             Lifecycle.Event.ON_RESUME -> player.play(); else -> {} } }
         lc?.addObserver(o); onDispose { lc?.removeObserver(o) }
     }
