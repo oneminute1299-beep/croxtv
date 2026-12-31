@@ -5,6 +5,14 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -353,6 +361,8 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     val filtered = remember(selCat, pf, LiveCache.all) {
         LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selCat.isBlank() || it.categoryId == selCat) }
     }
+    var previewIdx by remember(selCat, pf) { mutableIntStateOf(0) }
+    LaunchedEffect(filtered) { if (previewIdx >= filtered.size) previewIdx = 0 }
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -365,22 +375,26 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selCat = "" })
-                    Text("Kanallar (${filtered.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("Kanallar (${filtered.size})  ·  OK: ön izle  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
-                            FocusCard({ onPlay(filtered, i) }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
+                            FocusCard({ if (previewIdx == i) onPlay(filtered, i) else previewIdx = i }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                                         modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34)))
                                     Spacer(Modifier.width(10.dp))
-                                    Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(ch.name, maxLines = 1, modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200),
+                                        color = if (previewIdx == i) Cyan else Color.White)
                                 }
                             }
                         }
                     }
+                }
+                PreviewPane(p, filtered.getOrNull(previewIdx), previewIdx + 1, filtered.size, Modifier.weight(1.15f).fillMaxHeight()) { ch ->
+                    val i = filtered.indexOf(ch); if (i >= 0) onPlay(filtered, i)
                 }
             }
         }
@@ -393,8 +407,8 @@ private fun CatRow(name: String, id: String, selected: String, onClick: () -> Un
         Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected == id) Box(Modifier.width(3.dp).height(20.dp).background(Cyan))
             Spacer(Modifier.width(9.dp))
-            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected == id) Cyan else Color.White, fontSize = 15.sp,
-                modifier = Modifier.weight(1f, fill = false))
+            Text(name, maxLines = 1, color = if (selected == id) Cyan else Color.White, fontSize = 15.sp,
+                modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
         }
     }
 }
@@ -409,7 +423,8 @@ private fun ChannelRow(p: Playlist, ch: StreamItem, number: Int, list: List<Stre
             AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(38.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF252B34)))
             Spacer(Modifier.width(12.dp))
-            Text(ch.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            Text(ch.name, fontSize = 17.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
         }
     }
 }
@@ -426,30 +441,65 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         runCatching { Repo.epg(Panels.resolve(c, p), c) }.onSuccess { epg = it }
         epgLoading = false
     }
-    Column(modifier.background(Color(0xFF171B21), RoundedCornerShape(10.dp)).padding(14.dp).verticalScroll(rememberScrollState())) {
+    val ctx = LocalContext.current
+    val lifecycle = ctx as? LifecycleOwner
+    val player = remember {
+        ExoPlayer.Builder(ctx).build().apply {
+            volume = 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+            setMediaItem(MediaItem.fromUri(android.net.Uri.EMPTY)); clearMediaItems()
+        }
+    }
+    var retry by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    DisposableEffect(lifecycle) {
+        val lc = lifecycle?.lifecycle
+        val o = LifecycleEventObserver { _, ev -> when (ev) {
+            Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> player.pause()
+            Lifecycle.Event.ON_RESUME -> player.play(); else -> {} } }
+        lc?.addObserver(o); onDispose { lc?.removeObserver(o) }
+    }
+    LaunchedEffect(ch?.id, p, retry) {
+        player.stop(); player.clearMediaItems()
+        val c = ch ?: return@LaunchedEffect
+        delay(300)
+        runCatching {
+            player.setMediaItem(MediaItem.fromUri(streamUrl(Panels.resolve(c, p), c))); player.prepare(); player.play()
+        }
+    }
+    Column(modifier.background(Color(0xFF171B21), RoundedCornerShape(10.dp)).padding(14.dp)) {
         Text("Ön izleme", color = Color.Gray, fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))
         if (ch == null) { Text("Kanal seçin", color = Color.Gray); return@Column }
-        Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0D1014)), contentAlignment = Alignment.Center) {
-            AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(20.dp))
+        Box(Modifier.fillMaxWidth().weight(1.25f).clip(RoundedCornerShape(8.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+            AndroidView(factory = { v -> PlayerView(v).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS) } },
+                update = { it.player = player }, modifier = Modifier.fillMaxSize())
             Text("%03d".format(number), color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(40.dp, 30.dp).clip(RoundedCornerShape(4.dp)).background(Color.White))
+                Spacer(Modifier.width(10.dp))
+                Text(ch.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(ch.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("Kanal $number / $total", color = Cyan, fontSize = 14.sp)
-        Spacer(Modifier.height(10.dp))
-        ActionButton("▶  İzle", { onPlay(ch) }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text("Yayın akışı", fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         if (epgLoading) Text("Yükleniyor…", color = Color.Gray)
         else if (epg.isEmpty()) Text("Rehber bilgisi yok", color = Color.Gray, fontSize = 14.sp)
-        epg.take(8).forEach { e ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-                Text(clockOf(e.start), color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.width(52.dp))
-                Text(e.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            epg.take(12).forEach { e ->
+                val now = runCatching { val st = e.start.trim().toLong(); System.currentTimeMillis() / 1000 in st..(e.end.trim().toLongOrNull() ?: st) }.getOrDefault(false)
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+                    Text(clockOf(e.start), color = if (now) Cyan else Color.LightGray, fontSize = 14.sp, modifier = Modifier.width(52.dp))
+                    Text(e.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) Color.White else Color(0xFFDDDDDD),
+                        fontWeight = if (now) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                    if (now) Text("ŞİMDİ", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(Cyan, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A3038)))
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A3038)))
         }
     }
 }

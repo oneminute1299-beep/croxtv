@@ -2,6 +2,8 @@ package com.engplayer.app
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
@@ -90,6 +92,8 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
     }
     val catName = if (catIdx >= 0) cats.getOrNull(catIdx)?.name ?: "Tümü" else "Tüm Kanallar"
     var focused by remember { mutableStateOf(0) }
+    var previewIdx by remember { mutableIntStateOf(-1) } // OK ile önizlemesi açılmış kanal
+    LaunchedEffect(list) { if (previewIdx >= list.size) previewIdx = -1 }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
@@ -104,7 +108,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
         }
         if (Panels.map.size > 1) PanelChips(pf, { pf = it })
         Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1.15f).fillMaxHeight().background(Color(0xB3121519), RoundedCornerShape(4.dp))) {
+            Column(Modifier.weight(1f).fillMaxHeight().background(Color(0xB3121519), RoundedCornerShape(4.dp))) {
                 if (loading) { CircularProgressIndicator(color = Cyan, modifier = Modifier.padding(16.dp)); Text("Kanallar yükleniyor…", modifier = Modifier.padding(12.dp)) }
                 else if (all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                     Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", retry)
@@ -118,7 +122,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                             .focusRequester(if (i == 0) first else remember { FocusRequester() })
                             .border(2.dp, if (f) Color(0x66FFFFFF) else Color.Transparent, shape)
                             .background(if (f) Color(0x33FFFFFF) else Color.Transparent)
-                            .clickable { onPlay(list, i) },
+                            .clickable { if (previewIdx == i) onPlay(list, i) else previewIdx = i },
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("%03d".format(i + 1), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(72.dp), textAlign = TextAlign.Center)
@@ -128,16 +132,17 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                             }
                             if (i == focused) Text(" ▶", color = Color(0xFF4CAF50), fontSize = 18.sp, modifier = Modifier.padding(start = 10.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text(ch.name, color = Color.White, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ch.name, color = Color.White, fontSize = 19.sp, maxLines = 1,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
                         }
                     }
                 }
             }
-            PreviewPane(p, list.getOrNull(focused), focused + 1, list.size, Modifier.weight(1f).fillMaxHeight()) { ch ->
+            PreviewPane(p, list.getOrNull(previewIdx), previewIdx + 1, list.size, Modifier.weight(1.3f).fillMaxHeight()) { ch ->
                 val i = list.indexOf(ch); if (i >= 0) onPlay(list, i)
             }
         }
-        Text("OK: izle  ·  Basılı tut: seçenekler  ·  ‹ › kategori  ·  🔍 arama  ·  Geri: kapat",
+        Text("OK: ön izle  ·  2. OK: tam ekran  ·  ‹ › kategori  ·  🔍 arama  ·  Geri: kapat",
             color = Color.LightGray, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
     }
 }
@@ -164,6 +169,7 @@ const val RECENT_CAT = "__recent__"
 
 /* ---------- Film bilgileri (GPlayer "Film Bilgileri") ---------- */
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> Unit) {
     val ph = BuildConfig.PHONE
@@ -270,7 +276,6 @@ fun GpMovieInfo(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     }
 }
 
-@Composable
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GpButton(text: String, brush: Brush, requester: FocusRequester?, small: Boolean = false, onClick: () -> Unit) {

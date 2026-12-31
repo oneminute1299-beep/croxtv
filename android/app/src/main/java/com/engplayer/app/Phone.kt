@@ -157,7 +157,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     LaunchedEffect(list) { if (list.none { it.id == prevSel?.id && it.name == prevSel?.name }) prevSel = list.firstOrNull() }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 640
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(150.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
+        Column(Modifier.width(160.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
             PanelChipsPhone(pf) { pf = it; selCat = "" }
             val favCount = remember(all, favIds) { all.count(isFav) }
             val entries = buildList<Triple<String, String, Int>> {
@@ -174,10 +174,10 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clickable { selCat = id; q = "" }) {
                         Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (on) Box(Modifier.width(4.dp).height(18.dp).background(Cyan))
-                            Text(name, color = if (on) Cyan else Color.White, fontSize = 13.sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f).padding(start = if (on) 6.dp else 0.dp))
-                            Text(n.toString(), color = Color.Gray, fontSize = 11.sp)
+                            Text(name, color = if (on) Cyan else Color.White, fontSize = 15.sp, maxLines = 1,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f).padding(start = if (on) 6.dp else 0.dp).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
+                            Text(n.toString(), color = Color.Gray, fontSize = 12.sp)
                         }
                     }
                 }
