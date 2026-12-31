@@ -385,7 +385,8 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                                         modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34)))
                                     Spacer(Modifier.width(10.dp))
-                                    Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1, modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200),
+                                    Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1,
+                                        modifier = if (previewIdx == i) Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200) else Modifier.weight(1f),
                                         color = if (previewIdx == i) Cyan else Color.White)
                                 }
                             }
@@ -446,6 +447,8 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         ExoPlayer.Builder(ctx).build().apply {
             volume = if (Prefs.previewSound(ctx)) 1f else 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(android.net.Uri.EMPTY)); clearMediaItems()
+            // küçük önizleme penceresi: en fazla 720p (kasmasın)
+            runCatching { trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build() }
         }
     }
     var retry by remember { mutableIntStateOf(0) }
@@ -488,8 +491,8 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         Spacer(Modifier.height(8.dp))
         if (ch == null) { Text("Kanal seçin", color = Color.Gray); return@Column }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
-            AndroidView(factory = { v -> (android.view.LayoutInflater.from(v).inflate(R.layout.pv_texture, null) as PlayerView).apply { useController = false } },
-                update = { it.player = player }, modifier = Modifier.fillMaxSize())
+            AndroidView(factory = { v -> (android.view.LayoutInflater.from(v).inflate(R.layout.pv_texture, null) as PlayerView).apply { useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT } },
+                update = { if (it.player !== player) it.player = player }, modifier = Modifier.fillMaxSize())
             Text("%03d".format(number), color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
