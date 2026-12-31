@@ -232,6 +232,8 @@ object Prefs {
     fun setDeviceMac(ctx: Context, mac: String) = p(ctx).edit().putString("device_mac", mac).apply()
     /** Arka plana alınca yayın sürsün mü (varsayılan: kapalı = uygulama çıkış yapar). */
     fun backgroundPlay(ctx: Context): Boolean = p(ctx).getBoolean("background_play", false)
+    fun previewSound(ctx: Context): Boolean = p(ctx).getBoolean("preview_sound", true)
+    fun setPreviewSound(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("preview_sound", on).apply()
     fun setBackgroundPlay(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("background_play", on).apply()
     /** Arka plan oynatma açıkken geri girince kaldığı yayına dönmek için. */
     fun resumeLast(ctx: Context): Boolean = p(ctx).getBoolean("resume_last", false)
@@ -372,7 +374,10 @@ object Prefs {
         val list = listOf("${item.kind.name}|${item.id}|${item.name.replace('|', ' ')}|${item.categoryId}|${item.icon.replace('|', ' ')}|$url") +
             history(ctx).filter { "${it.kind.name}|${it.id}" != key }
                 .map { "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }
-        p(ctx).edit().putString("history", list.take(40).joinToString("\n")).apply()
+        // canlı kanallarda en fazla 30 kayıt; eski kayıtlar silinir
+        var liveN = 0
+        val kept = list.filter { val live = it.startsWith("LIVE|"); if (live) { liveN++; liveN <= 30 } else true }.take(70)
+        p(ctx).edit().putString("history", kept.joinToString("\n")).apply()
     }
     fun removeHistory(ctx: Context, key: String) {
         val list = history(ctx).filter { "${it.kind.name}|${it.id}" != key }

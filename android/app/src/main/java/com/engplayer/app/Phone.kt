@@ -236,7 +236,7 @@ private fun PhonePreview(p: Playlist?, item: StreamItem?, modifier: Modifier, on
     val lifecycle = ctx as? androidx.lifecycle.LifecycleOwner
     val player = remember {
         ExoPlayer.Builder(ctx).build().apply {
-            volume = 0f
+            volume = if (Prefs.previewSound(ctx)) 1f else 0f
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener { override fun onPlayerError(e: androidx.media3.common.PlaybackException) {} })
         }
@@ -545,7 +545,7 @@ private fun PhoneSeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onD
                     Row(Modifier.padding(top = 8.dp)) {
                         TextButton({ Prefs.toggleFavItem(ctx, series); fav = !fav }) {
                             Text(if (fav) "★ Favoride" else "☆ Favoriye ekle", color = if (fav) Color(0xFFFFD54F) else Cyan) }
-                        TextButton(onDismiss) { Text("Kapat", color = Color.White) }
+                        TextButton(onDismiss) { Text("← Geri", color = Cyan, fontWeight = FontWeight.Bold) }
                     }
                     val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
                     if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 12.sp)

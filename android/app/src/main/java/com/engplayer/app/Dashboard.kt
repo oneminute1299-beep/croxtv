@@ -237,8 +237,8 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             }
             when (nav) {
                 NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { playLive(LiveCache.all.ifEmpty { LiveCache.list }) })
-                NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE)
-                NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES)
+                NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE) { nav = NavItem.LIVE }
+                NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES) { nav = NavItem.LIVE }
                 NavItem.ACCOUNTS -> if (addKey > 0) key(addKey) {
                     AddAccountScreen({ addKey = 0 }) { a ->
                         if (a != activation) onSwitch(a)
@@ -445,7 +445,7 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
     val lifecycle = ctx as? LifecycleOwner
     val player = remember {
         ExoPlayer.Builder(ctx).build().apply {
-            volume = 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+            volume = if (Prefs.previewSound(ctx)) 1f else 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(android.net.Uri.EMPTY)); clearMediaItems()
         }
     }
@@ -511,7 +511,7 @@ private fun clockOf(epoch: String): String = runCatching {
 /* ---------- filmler / diziler ---------- */
 
 @Composable
-fun CatalogScreen(p: Playlist, kind: StreamKind) {
+fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
     val ctx = LocalContext.current
     var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
@@ -556,9 +556,12 @@ fun CatalogScreen(p: Playlist, kind: StreamKind) {
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${filtered.size} içerik", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 8.dp))
+                ActionButton("← Geri", onBack)
+            }
             if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selected = "" })
-            Text("${filtered.size} içerik", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
             }
@@ -1138,6 +1141,7 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
     val ctx = LocalContext.current
     var showCats by remember { mutableStateOf(false) }
     var bgPlay by remember { mutableStateOf(Prefs.backgroundPlay(ctx)) }
+    var prevSnd by remember { mutableStateOf(Prefs.previewSound(ctx)) }
     Row(Modifier.fillMaxSize().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.width(330.dp).verticalScroll(rememberScrollState())) {
             Text("Hesap", fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -1155,6 +1159,8 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 devType = n; Prefs.setDeviceType(ctx, n)
             }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
+            ActionButton("Önizleme sesi: " + if (prevSnd) "AÇIK" else "KAPALI", { prevSnd = !prevSnd; Prefs.setPreviewSound(ctx, prevSnd) }, Modifier.fillMaxWidth())
+            Text(if (prevSnd) "Kanal listesindeki ön izleme sesli oynar." else "Ön izleme sessiz oynar.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())
             Text(if (bgPlay) "Uygulamadan çıkıp geri girdiğinizde kanal kaldığı yerden oynamaya devam eder."
                 else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
