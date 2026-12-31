@@ -160,8 +160,9 @@ class PlayerActivity : ComponentActivity() {
                 val pinItem = resumeItem
                 var locked by remember { mutableStateOf(ParentalLock.isLocked(pinItem)) }
                 Box(Modifier.fillMaxSize()) {
-                if (locked) PinGate(correct = { Prefs.pin(this@MainActivity) }, onOk = { ParentalLock.unlock(); locked = false }, onCancel = { finish() })
+                if (locked) PinGate(correct = { Prefs.pin(applicationContext) }, onOk = { ParentalLock.unlock(); locked = false }, onCancel = { finish() })
 
+                LaunchedEffect(locked) { while (locked) { ui.player?.pause(); kotlinx.coroutines.delay(400) } }
                 var now by remember { mutableStateOf(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())) }
                 var epg by remember { mutableStateOf("") }
                 var subtitles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
