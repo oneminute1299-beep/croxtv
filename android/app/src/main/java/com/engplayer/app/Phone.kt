@@ -393,7 +393,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
             if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(error, color = Accent, modifier = Modifier.weight(1f)); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), Modifier.fillMaxSize(),
+            LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 4 else 2), Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(filtered.size, key = { i -> "g$i-${filtered[i].id}-${filtered[i].name}" }) { i ->
                     val it = filtered[i]
