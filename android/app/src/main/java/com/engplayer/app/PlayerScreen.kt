@@ -117,7 +117,8 @@ fun PlayerScreen(
     val player = remember {
         val loadControl = if (live) DefaultLoadControl.Builder()
             .setBufferDurationsMs(2000, 15000, 1000, 2000).build() else DefaultLoadControl()
-        ExoPlayer.Builder(ctx).setLoadControl(loadControl).build().apply {
+        // önizlemeden gelindiyse aynı oynatıcı devralınır (kararma/yeniden bağlanma yok)
+        PlayerHandoff.take(url) ?: ExoPlayer.Builder(ctx).setLoadControl(loadControl).build().apply {
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onPlayerError(e: PlaybackException) {
@@ -132,7 +133,7 @@ fun PlayerScreen(
         }
     }
     // oynatıcıdan çıkılınca bağlantı HEMEN kesilir (panelle takılı kalmaz)
-    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; runCatching { player.stop(); player.clearMediaItems(); player.release() } } }
+    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; PlayerHandoff.give(player) } }
     // -1 = kapalı, -2 = gömülü, >=0 = harici altyazı
     var subSel by remember { mutableIntStateOf(-1) }
     val subFiles = remember(subtitleUrls) { subtitleUrls.mapIndexed { i, (_, u) -> u to downloadSub(ctx, u, i) }.filter { it.second != null } }
@@ -140,10 +141,13 @@ fun PlayerScreen(
         if (url.isBlank()) { error = "Geçersiz yayın adresi"; return@LaunchedEffect }
         if (retryKey > 0) delay(1500)
         if (retryKey == 0) retryCount = 0
+        if (retryKey == 0 && PlayerHandoff.mediaId(player) == url && player.playbackState != Player.STATE_IDLE) {
+            player.volume = 1f; player.playWhenReady = true; return@LaunchedEffect // devralınan yayın: yeniden hazırlanmaz
+        }
         // kanal/film değişince eski yayının bağlantısı hemen kesilir (eski kanal takılı kalmasın)
         if (player.currentMediaItem != null) { runCatching { player.stop(); player.clearMediaItems() } }
         val resumeAt = player.currentPosition
-        val b = MediaItem.Builder().setUri(url).setMimeType(
+        val b = MediaItem.Builder().setUri(url).setMediaId(url).setMimeType(
             if (url.contains(".m3u8", true) || url.contains("type=m3u", true)) MimeTypes.APPLICATION_M3U8 else null)
         if (subSel >= 0) subFiles.getOrNull(subSel)?.second?.let { f ->
             b.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(f))

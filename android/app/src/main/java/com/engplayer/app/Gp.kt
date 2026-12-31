@@ -133,8 +133,8 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                             }
                             if (i == focused) Text(if (picked == i) " ▶" else "…", color = if (picked == i) Color(0xFF4CAF50) else Cyan, fontSize = 18.sp, modifier = Modifier.padding(start = 10.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text(ch.name, color = Color.White, fontSize = 19.sp, maxLines = 1,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
+                            Text(ch.name, color = Color.White, fontSize = 17.sp, maxLines = 1,
+                                modifier = (if (f || picked == i) Modifier.weight(1f).basicMarquee(initialDelayMillis = 600, repeatDelayMillis = 1800) else Modifier.weight(1f)).padding(end = 8.dp))
                         }
                     }
                 }

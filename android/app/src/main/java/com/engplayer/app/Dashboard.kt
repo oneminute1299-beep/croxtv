@@ -336,12 +336,17 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
 fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit) {
     var selCat by remember { mutableStateOf("") }
     var pf by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
+    // hafızada yoksa diskteki son liste ANINDA gösterilir; ağdan güncelleme arka planda
+    run {
+        if (LiveCache.all.isEmpty()) DiskCache.loadItems(ctx, "PK:items:LIVE")?.let { LiveCache.all = it
+            DiskCache.loadCats(ctx, "PK:cats:LIVE")?.let { c -> LiveCache.cats = c } }
+    }
     var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
-    val ctx = LocalContext.current
     LaunchedEffect(retry) {
         if (LiveCache.all.isEmpty() || (Prefs.allPanels(ctx) && LiveCache.curKey != "ALL")) {
-            loading = true
+            loading = LiveCache.all.isEmpty()
             runCatching {
                 if (Prefs.allPanels(ctx)) Panels.loadLive(ctx, p) else {
                     coroutineScope {
@@ -358,7 +363,9 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     val filtered = remember(selCat, pf, LiveCache.all) {
         LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selCat.isBlank() || it.categoryId == selCat) }
     }
-    var previewIdx by remember(selCat, pf) { mutableIntStateOf(0) }
+    var previewIdx by remember(selCat, pf) { mutableIntStateOf(if (filtered.size > 1) 1 else 0) }
+    val startFr = remember(selCat, pf) { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(selCat, pf) { delay(120); runCatching { startFr.requestFocus() } } // ilk kanal (tanıtım) atlanır
     var picked by remember(selCat, pf) { mutableIntStateOf(-1) } // OK ile seçilen kanal; 2. OK oynatır
     LaunchedEffect(filtered) { if (previewIdx >= filtered.size) previewIdx = 0; picked = -1 }
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -379,15 +386,16 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
-                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i } }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
+                            var mf by remember { mutableStateOf(false) }
+                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i } }, Modifier.fillMaxWidth().then(if (i == previewIdx) Modifier.focusRequester(startFr) else Modifier).onFocusChanged { mf = it.isFocused }, null, RoundedCornerShape(6.dp)) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                                         modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34)))
                                     Spacer(Modifier.width(10.dp))
                                     Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1,
-                                        modifier = if (previewIdx == i) Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200) else Modifier.weight(1f),
-                                        color = if (previewIdx == i) Cyan else Color.White)
+                                        modifier = if (previewIdx == i || mf) Modifier.weight(1f).basicMarquee(initialDelayMillis = 600, repeatDelayMillis = 1800) else Modifier.weight(1f),
+                                        color = if (previewIdx == i) Cyan else Color.White, fontSize = 15.sp)
                                 }
                             }
                         }
@@ -443,8 +451,10 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
     }
     val ctx = LocalContext.current
     val lifecycle = ctx as? LifecycleOwner
+    val curUrl = remember(ch, p) { ch?.let { streamUrl(Panels.resolve(it, p), it) } ?: "" }
     val player = remember {
-        ExoPlayer.Builder(ctx).build().apply {
+        // tam ekrandan dönen aynı yayın ise oynatıcı devralınır (yeniden bağlanma yok)
+        PlayerHandoff.take(curUrl) ?: ExoPlayer.Builder(ctx).build().apply {
             volume = if (Prefs.previewSound(ctx)) 1f else 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(android.net.Uri.EMPTY)); clearMediaItems()
             // küçük önizleme penceresi: en fazla 720p (kasmasın)
@@ -462,7 +472,7 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
                 if (retry < 3) scope.launch { delay(1500); retry++ } }
             override fun onPlaybackStateChanged(st: Int) { pState = st; if (st == 3) pErr = "" }
         }
-        player.addListener(l); onDispose { player.removeListener(l); player.release() }
+        player.addListener(l); onDispose { player.removeListener(l); PlayerHandoff.give(player) }
     }
     DisposableEffect(lifecycle) {
         val lc = lifecycle?.lifecycle
@@ -474,11 +484,15 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
     LaunchedEffect(ch?.id, p, retry) {
         val c = ch ?: run { player.pause(); player.clearMediaItems(); return@LaunchedEffect }
         delay(250) // hızlı geçişte yalnız son seçilen kanal hazırlanır
+        val u = curUrl
+        if (retry == 0 && PlayerHandoff.mediaId(player) == u && player.playbackState != androidx.media3.common.Player.STATE_IDLE) {
+            runCatching { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).build() }
+            player.volume = if (Prefs.previewSound(ctx)) 1f else 0f; player.playWhenReady = true; return@LaunchedEffect
+        }
         runCatching {
-            val u = streamUrl(Panels.resolve(c, p), c)
             val mime = if (u.contains(".m3u8", true) || u.contains("type=m3u", true)) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null
             pErr = ""; pState = 0
-            player.setMediaItem(MediaItem.Builder().setUri(u).setMimeType(mime).build()) // eski yayın hemen bırakılır
+            player.setMediaItem(MediaItem.Builder().setUri(u).setMediaId(u).setMimeType(mime).build()) // eski yayın hemen bırakılır
             player.prepare(); player.playWhenReady = true
         }
     }

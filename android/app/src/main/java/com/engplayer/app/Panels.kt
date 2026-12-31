@@ -171,6 +171,8 @@ object Panels {
         }
         LiveCache.err = errs.joinToString("\n").take(300)
         LiveCache.cats = cats; LiveCache.all = all; LiveCache.curKey = "ALL"
+        // sonraki açılışta beklemeden gösterilsin
+        if (all.isNotEmpty()) { LiveCache.save(); DiskCache.saveItems(ctx, "PK:items:LIVE", all); DiskCache.saveCats(ctx, "PK:cats:LIVE", cats) }
     }
 
     fun reset() { map = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") }.forEach { Cache.data.remove(it) } }
