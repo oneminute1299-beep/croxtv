@@ -555,7 +555,7 @@ private fun ActivationStatus(state: Activation, checking: Boolean, error: String
 
 @Composable
 internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activation) -> Unit = {}) {
-    var type by remember { mutableStateOf(SourceType.M3U) }
+    var type by remember { mutableStateOf(SourceType.XTREAM) } // manuel girişte önce Xtream + paneller
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var server by remember { mutableStateOf("") }
@@ -570,6 +570,8 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
     var panels by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { PanelApi.list() }.onSuccess { if (it.isNotEmpty()) panels = it } }
+    // manuel girişte ilk panel otomatik seçili gelir (kullanıcı isterse değiştirir)
+    LaunchedEffect(panels, type) { if (type == SourceType.XTREAM && server.isBlank() && panels.isNotEmpty()) { server = panels.first().first; if (name.isBlank()) name = panels.first().second } }
     // panel adı yazıldıysa (ör. "Germany") koda çevir
     fun byName(x: String) = panels.firstOrNull { it.second.equals(x.trim(), true) }?.first
     // kısa kod girilirse (nokta/eğik çizgi yok) yönetim panelindeki panel kodu aranır
@@ -584,10 +586,8 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
             ActionButton((if (type == SourceType.M3U) "● " else "") + "M3U", { type = SourceType.M3U })
             ActionButton((if (type == SourceType.XTREAM) "● " else "") + "Xtream", { type = SourceType.XTREAM })
         }
-        BrandedTextField("Hesap adı (opsiyonel)", name, { name = it }, placeholder = "ör. Germany")
-        if (type == SourceType.M3U) BrandedTextField("M3U liste adresi", url, { url = it })
-        else {
-            BrandedTextField("Sunucu adresi veya panel kodu", server, { server = it }, placeholder = "http://sunucu:8080 veya panel kodu")
+        if (type == SourceType.XTREAM) {
+            // paneller hemen karşılansın: seçince sunucu + hesap adı dolar
             if (panels.isNotEmpty()) {
                 Text("Paneller", color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 panels.chunked(3).forEach { row ->
@@ -598,6 +598,11 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
                     }
                 }
             }
+        }
+        BrandedTextField("Hesap adı (opsiyonel)", name, { name = it }, placeholder = "ör. Germany")
+        if (type == SourceType.M3U) BrandedTextField("M3U liste adresi", url, { url = it })
+        else {
+            BrandedTextField("Sunucu adresi veya panel kodu", server, { server = it }, placeholder = "http://sunucu:8080 veya panel kodu")
             BrandedTextField("Kullanıcı adı", user, { user = it })
             BrandedTextField("Şifre", pass, { pass = it }, password = true)
         }

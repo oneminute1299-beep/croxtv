@@ -146,7 +146,7 @@ class PlayerActivity : ComponentActivity() {
         val pass = intent.getStringExtra("epgPass") ?: ""
         // canlıda girişte yalnız bilgi çubuğu; alt butonlar ◄ ile açılır
         if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index; ui.infoOnly = true }
-        // film/dizide girişte yalnız başlık + ilerleme çubuğu; alt butonlar ▼ ile açılır
+        // film/dizide girişte ince ilerleme çubuğu 3 sn görünür; sonra yalnız OK/▼ ile açılır
         else { ui.infoOnly = true; ui.showControls = true }
         runCatching {
             val kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: if (live) StreamKind.LIVE else StreamKind.MOVIE

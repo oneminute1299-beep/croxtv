@@ -220,7 +220,7 @@ fun PlayerScreen(
     // kanal değişince çıkan kanal adı çubuğu: her kanal değişiminde sıfırdan 4 sn sonra kaybolur
     LaunchedEffect(ui.infoOnly, ui.curSeq, ui.curIndex, title, ui.overlay, ui.lastAct) {
         if (ui.showControls && ui.infoOnly && !ui.overlay) {
-            delay(if (live) 4000 else 5000)
+            delay(if (live) 4000 else 3000) // film/dizi: çubuk 3 sn sonra kaybolur
             if (ui.infoOnly && !ui.overlay && !ui.barFocused) { ui.showControls = false; ui.infoOnly = false }
         }
     }
