@@ -560,11 +560,13 @@ fun PlayerScreen(
                     android.widget.Toast.makeText(ctx, "Bu kategoride $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
-            val focusIdx = remember(pcat, list, curId) { list.indexOfFirst { it.id == curId }.coerceAtLeast(0) }
+            // kategori değişince odak ilk kanal yerine 2. kanala sabitlenir (basılınca oynar)
+            val focusIdx = remember(pcat, list) { if (list.size > 1) 1 else 0 }
             LaunchedEffect(list.size) { focusIdx.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
             LaunchedEffect(pcat) {
                 delay(120)
-                // kategori seçilince odak oynayan kanalın üzerinde başlar; ◄ ile kategorilere geçilir
+                // kategori seçilince odak 2. kanalda başlar; kanal yalnız OK ile değişir; ◄ ile kategorilere geçilir
+                runCatching { state.scrollToItem(focusIdx) }
                 runCatching { chReq.requestFocus() }
             }
             val curCh = ui.channels.getOrNull(ui.curIndex)
