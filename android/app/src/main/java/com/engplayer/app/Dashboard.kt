@@ -1,4 +1,6 @@
 package com.engplayer.app
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 import android.content.Context
 import android.content.Intent
@@ -337,17 +339,26 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     var selCat by remember { mutableStateOf("") }
     var pf by remember { mutableStateOf("") }
     val ctx = LocalContext.current
-    // hafızada yoksa diskteki son liste ANINDA gösterilir; ağdan güncelleme arka planda
-    run {
-        if (LiveCache.all.isEmpty()) DiskCache.loadItems(ctx, "PK:items:LIVE")?.takeIf { it.isNotEmpty() }?.let { it0 ->
-            LiveCache.all = it0
-            DiskCache.loadCats(ctx, "PK:cats:LIVE")?.let { c -> LiveCache.cats = c }
-            // diskteki liste geçerli: açılışta ağdan yeniden çekilmesin
-            LiveCache.curKey = if (Prefs.allPanels(ctx)) "ALL" else LiveCache.keyOf(p.server, p.username); LiveCache.save() }
-    }
     var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
+    var diskDone by remember { mutableStateOf(LiveCache.all.isNotEmpty()) }
+    // diskteki son liste ARKA PLANDA okunur (büyük listelerde ekran donmasın); ağdan güncelleme arka planda
+    LaunchedEffect(Unit) {
+        if (LiveCache.all.isEmpty()) {
+            val (items, cats0) = withContext(Dispatchers.IO) {
+                DiskCache.loadItems(ctx, "PK:items:LIVE") to DiskCache.loadCats(ctx, "PK:cats:LIVE")
+            }
+            if (items != null) {
+                LiveCache.all = items
+                cats0?.let { LiveCache.cats = it }
+                // diskteki liste geçerli: açılışta ağdan yeniden çekilmesin
+                LiveCache.curKey = if (Prefs.allPanels(ctx)) "ALL" else LiveCache.keyOf(p.server, p.username); LiveCache.save()
+            }
+        }
+        diskDone = true; if (LiveCache.all.isEmpty()) loading = true
+    }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(retry) {
+        if (!diskDone) return@LaunchedEffect
         if (LiveCache.all.isEmpty() || (Prefs.allPanels(ctx) && LiveCache.curKey != "ALL")) {
             loading = LiveCache.all.isEmpty(); if (!loading) delay(1500) // liste gösterildikten sonra arka planda güncelle
             runCatching {

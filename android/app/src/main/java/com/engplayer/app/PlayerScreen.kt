@@ -595,7 +595,7 @@ fun PlayerScreen(
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
-                        if (BuildConfig.PHONE) item { SmallCard("⟲ Son 10 Kanal", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
+                        item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
                         item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
                         itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
