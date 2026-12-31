@@ -275,8 +275,8 @@ object Prefs {
     }
     fun clearResumePos(ctx: Context, item: StreamItem) = p(ctx).edit().remove("pos_${item.kind.name}_${item.id}").apply()
 
-    fun pin(ctx: Context): String = p(ctx).getString("pin", "8876") ?: "8876"
-    fun setPin(ctx: Context, pin: String) = p(ctx).edit().putString("pin", pin).apply()
+    fun pin(ctx: Context): String = p(ctx).getString("parental_pin", "1997") ?: "1997"
+    fun setPin(ctx: Context, v: String) = p(ctx).edit().putString("parental_pin", v).apply()
 
     fun playlists(ctx: Context): MutableList<Playlist> {
         val arr = JSONArray(p(ctx).getString("playlists", "[]"))
@@ -384,6 +384,16 @@ object Prefs {
             .map { "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }
         p(ctx).edit().putString("history", list.joinToString("\n")).apply()
     }
+    fun chanKey(it: StreamItem) = "${it.kind.name}|${it.id}|${it.name}"
+    fun hiddenChans(ctx: Context): Set<String> = p(ctx).getStringSet("hidden_chans", emptySet())?.toSet() ?: emptySet()
+    fun setHiddenChans(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("hidden_chans", s).apply()
+    fun deletedChans(ctx: Context): Set<String> = p(ctx).getStringSet("deleted_chans", emptySet())?.toSet() ?: emptySet()
+    fun setDeletedChans(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("deleted_chans", s).apply()
+    fun chanFilter(ctx: Context, list: List<StreamItem>): List<StreamItem> {
+        val h = hiddenChans(ctx); val d = deletedChans(ctx)
+        if (h.isEmpty() && d.isEmpty()) return list
+        return list.filter { val k = chanKey(it); k !in h && k !in d }
+    }
     fun hiddenCats(ctx: Context): Set<String> = p(ctx).getStringSet("hidden_cats", emptySet())?.toSet() ?: emptySet()
     fun setHiddenCats(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("hidden_cats", s).apply()
     fun catOrder(ctx: Context, kind: String): List<String> = (p(ctx).getString("cat_order_$kind", "") ?: "").split(",").filter { it.isNotBlank() }
@@ -461,4 +471,13 @@ object UrlBuilder {
 
     fun series(p: Playlist, ep: Episode) =
         "${clean(p.server)}/series/${credential(p.username)}/${credential(p.password)}/${ep.id}.${ep.ext.ifBlank { "mp4" }}"
+}
+
+/** Ebeveyn kilidi: adı ya da kategorisi yetişkin içerik olan kanallar PIN ister. */
+object ParentalLock {
+    private val adult = Regex("(?i)(^|[^a-z0-9])(xxx|adult|erotic|porn|\\+18|18\\+|yetiskin|yetişkin)([^a-z0-9]|$)")
+    private var unlockedUntil = 0L
+    fun isAdult(name: String, cat: String): Boolean = adult.containsMatchIn(name) || adult.containsMatchIn(cat)
+    fun isLocked(it: StreamItem): Boolean = isAdult(it.name, it.categoryId) && System.currentTimeMillis() > unlockedUntil
+    fun unlock() { unlockedUntil = System.currentTimeMillis() + 30 * 60_000L }
 }

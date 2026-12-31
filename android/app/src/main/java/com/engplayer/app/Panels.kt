@@ -111,7 +111,8 @@ object Panels {
         if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind)
 
     /** Birleşik modda film/dizi listesi (önbellekli). */
-    suspend fun items(ctx: Context, p: Playlist, kind: StreamKind): List<StreamItem> {
+    suspend fun items(ctx: Context, p: Playlist, kind: StreamKind): List<StreamItem> = Prefs.chanFilter(ctx, rawItems(ctx, p, kind))
+    suspend fun rawItems(ctx: Context, p: Playlist, kind: StreamKind): List<StreamItem> {
         val ck = "PK:items:${kind.name}"
         if (!Prefs.allPanels(ctx)) {
             val sk = "$ck:${(p.server + "_" + p.username).replace(Regex("[^A-Za-z0-9]"), "_").take(40)}"

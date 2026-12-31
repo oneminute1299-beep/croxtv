@@ -113,7 +113,7 @@ private fun PanelChipsPhone(sel: String, onSel: (String) -> Unit) {
 private suspend fun loadKind(ctx: Context, p: Playlist?, kind: StreamKind): Pair<List<Category>, List<StreamItem>> =
     withContext(Dispatchers.IO) {
         if (p == null) return@withContext emptyList<Category>() to emptyList()
-        runCatching { Panels.categories(ctx, p, kind) to Panels.items(ctx, p, kind) }
+        runCatching { applyCatPrefs(ctx, kind, Panels.categories(ctx, p, kind)) to Panels.items(ctx, p, kind) }
             .getOrDefault(emptyList<Category>() to emptyList())
     }
 
@@ -135,7 +135,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     LaunchedEffect(retry) {
         loading = all.isEmpty()
         if (p != null && Prefs.allPanels(ctx)) {
-            coroutineScope { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = LiveCache.cats
+            coroutineScope { Panels.loadLive(ctx, p) }; all = LiveCache.all; cats = applyCatPrefs(ctx, StreamKind.LIVE, LiveCache.cats)
         } else if (p != null) {
             val (c, a) = loadKind(ctx, p, StreamKind.LIVE); cats = c; all = a
             LiveCache.cats = c; LiveCache.all = a
@@ -215,7 +215,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                                 modifier = Modifier.fillMaxSize().padding(3.dp))
                         }
                         Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) { Text(ch.name, maxLines = 1, fontSize = 15.sp, modifier = if (wide) Modifier.basicMarquee(initialDelayMillis = 1200, repeatDelayMillis = 2500) else Modifier)
+                        Column(Modifier.weight(1f)) { Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1, fontSize = 15.sp, modifier = if (wide) Modifier.basicMarquee(initialDelayMillis = 1200, repeatDelayMillis = 2500) else Modifier)
                             if (Prefs.allPanels(ctx)) Panels.ownerName(ch).takeIf { it.isNotBlank() }?.let { Text(it, color = Color.Gray, fontSize = 11.sp) } }
                         TextButton({ Prefs.toggleFavItem(ctx, ch); favIds = Prefs.favIds(ctx) }) {
                             Text(if (fav) "★" else "☆", color = if (fav) Color(0xFFFFD54F) else Color.Gray, fontSize = 20.sp) }
@@ -254,6 +254,7 @@ private fun PhonePreview(p: Playlist?, item: StreamItem?, modifier: Modifier, on
         player.stop(); player.clearMediaItems()
         val it = item ?: return@LaunchedEffect
         val pl = p ?: return@LaunchedEffect
+        if (ParentalLock.isLocked(it)) return@LaunchedEffect
         runCatching {
             player.setMediaItem(MediaItem.fromUri(streamUrl(Panels.resolve(it, pl), it)))
             player.prepare(); player.play()
@@ -276,6 +277,8 @@ private fun PhonePreview(p: Playlist?, item: StreamItem?, modifier: Modifier, on
             if (item != null) AndroidView(factory = { v -> PlayerView(v).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS) } },
                 update = { it.player = player }, modifier = Modifier.fillMaxSize())
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Kanal seçin", color = Color.Gray, fontSize = 14.sp) }
+            if (item != null && ParentalLock.isLocked(item)) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                Text("🔒 Şifreli kanal", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             if (item != null) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(model = item.icon, contentDescription = null, modifier = Modifier.size(30.dp, 22.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))

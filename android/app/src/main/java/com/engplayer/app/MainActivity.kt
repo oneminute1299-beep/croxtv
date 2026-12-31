@@ -14,6 +14,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -154,6 +157,11 @@ class PlayerActivity : ComponentActivity() {
         }
         setContent {
             EngTheme {
+                val pinItem = resumeItem
+                var locked by remember { mutableStateOf(ParentalLock.isLocked(pinItem)) }
+                Box(Modifier.fillMaxSize()) {
+                if (locked) PinGate(correct = { Prefs.pin(this@MainActivity) }, onOk = { ParentalLock.unlock(); locked = false }, onCancel = { finish() })
+
                 var now by remember { mutableStateOf(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())) }
                 var epg by remember { mutableStateOf("") }
                 var subtitles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -227,7 +235,9 @@ class PlayerActivity : ComponentActivity() {
                         if (altIdx + 1 < altUrls.size) { altIdx++; error = ""; extraUrl = altUrls[altIdx] }
                         else error = "Yayın oynatılamadı. Bağlantınızı veya yayın adresini kontrol edin."
                     })
-            }
+            
+                }
+}
         }
     }
 

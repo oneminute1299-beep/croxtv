@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -53,8 +54,8 @@ import kotlinx.coroutines.*
 
 /* ---------- yardımcılar ---------- */
 
-private suspend fun kindItems(p: Playlist, kind: StreamKind) =
-    if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind)
+private suspend fun kindItems(p: Playlist, kind: StreamKind, ctx: Context? = null) =
+    (if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind)).let { l -> if (ctx != null) Prefs.chanFilter(ctx, l) else l }
 
 internal fun formatExpiry(value: String): String {
     if (value.isBlank()) return "Belirtilmemiş"
@@ -105,7 +106,7 @@ fun playItem(ctx: Context, p: Playlist, item: StreamItem, list: List<StreamItem>
     ctx.startActivity(intent)
 }
 
-private fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>): List<Category> {
+internal fun applyCatPrefs(ctx: Context, kind: StreamKind, cats: List<Category>): List<Category> {
     val hidden = Prefs.hiddenCats(ctx)
     val order = Prefs.catOrder(ctx, kind.name)
     return cats.filterNot { hidden.contains(catKey(kind, it)) }
@@ -155,7 +156,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
         runCatching {
             coroutineScope {
                 val c = async { Repo.categories(p, StreamKind.LIVE) }
-                val a = async { kindItems(p, StreamKind.LIVE) }
+                val a = async { kindItems(p, StreamKind.LIVE, ctx) }
                 LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
             }
             LiveCache.curKey = LiveCache.keyOf(activation.server, activation.username); LiveCache.save()
@@ -349,7 +350,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                 if (Prefs.allPanels(ctx)) Panels.loadLive(ctx, p) else {
                     coroutineScope {
                         val c = async { Repo.categories(p, StreamKind.LIVE) }
-                        val a = async { kindItems(p, StreamKind.LIVE) }
+                        val a = async { kindItems(p, StreamKind.LIVE, ctx) }
                         LiveCache.cats = applyCatPrefs(ctx, StreamKind.LIVE, c.await()); LiveCache.all = a.await()
                     }
                     LiveCache.curKey = LiveCache.keyOf(p.server, p.username); LiveCache.save()
@@ -386,7 +387,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                                         modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34)))
                                     Spacer(Modifier.width(10.dp))
-                                    Text(ch.name, maxLines = 1, modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200),
+                                    Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1, modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200),
                                         color = if (previewIdx == i) Cyan else Color.White)
                                 }
                             }
@@ -528,7 +529,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
         runCatching {
             coroutineScope {
                 val c = async { Repo.categories(p, kind) }
-                val a = async { kindItems(p, kind) }
+                val a = async { kindItems(p, kind, ctx) }
                 categories = applyCatPrefs(ctx, kind, c.await()); items = a.await()
             }
         }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
@@ -1185,7 +1186,19 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             Spacer(Modifier.height(16.dp))
             Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Color.Gray, fontSize = 13.sp)
         }
-        if (showCats) Box(Modifier.weight(1f).fillMaxHeight()) { CategoryManage(ctx) }
+        if (showCats && BuildConfig.PHONE) androidx.compose.ui.window.Dialog(onDismissRequest = { showCats = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Surface(color = BgDark, modifier = Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ActionButton("← Geri", { showCats = false })
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    CategoryManage(ctx)
+                }
+            }
+        }
+        if (showCats && !BuildConfig.PHONE) Box(Modifier.weight(1f).fillMaxHeight()) { CategoryManage(ctx) }
     }
 }
 
@@ -1194,7 +1207,13 @@ private fun CategoryManage(ctx: Context) {
     var kind by remember { mutableStateOf(StreamKind.LIVE) }
     var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
     var hidden by remember { mutableStateOf(Prefs.hiddenCats(ctx)) }
+    var editCat by remember { mutableStateOf<String?>(null) }
+    var pinAsk by remember { mutableStateOf(false) }
+    var pinNew by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    val ph = BuildConfig.PHONE
+    var q by remember { mutableStateOf("") }
+    val shownCats = if (q.isBlank()) cats else cats.filter { it.name.contains(q, true) }
     LaunchedEffect(kind) {
         loading = true
         val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
@@ -1202,14 +1221,33 @@ private fun CategoryManage(ctx: Context) {
         cats = applyCatPrefs(ctx, kind, cats)
         loading = false
     }
-    Column {
-        Text("Kategorileri gizle / sırala", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
-            items(StreamKind.entries.toList()) { k -> ActionButton(if (k == kind) "● " + k.name else k.name, { kind = k }) }
+    editCat?.let { cid ->
+        val c = cats.firstOrNull { catKey(kind, it) == cid }
+        if (c != null) { ChannelEditor(ctx, kind, c.id, c.name) { editCat = null }; return@let }
+    }
+    if (pinAsk) Box(Modifier.fillMaxSize()) { PinGate(correct = { Prefs.pin(ctx) }, onOk = { if (pinNew.isNotBlank()) { Prefs.setPin(ctx, pinNew); pinNew = ""; android.widget.Toast.makeText(ctx, "Yeni şifre kaydedildi", android.widget.Toast.LENGTH_SHORT).show() }; pinAsk = false },
+        onCancel = { pinAsk = false }, title = "Mevcut ebeveyn şifresini girin (varsayılan 1997)") }
+    Column(Modifier.fillMaxSize()) {
+        Text("Kategorileri gizle / sırala", fontSize = if (ph) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            items(StreamKind.entries.toList()) { k ->
+                val lbl = when (k) { StreamKind.LIVE -> "Canlı"; StreamKind.MOVIE -> "Film"; StreamKind.SERIES -> "Dizi" }
+                ActionButton(if (k == kind) "● " + lbl else lbl, { kind = k; q = "" }) }
         }
+        if (ph) Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(pinNew, { pinNew = it.filter { ch -> ch.isDigit() }.take(8) }, placeholder = { Text("Yeni şifre") }, singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                modifier = Modifier.width(150.dp), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
+            Spacer(Modifier.width(8.dp))
+            ActionButton(if (pinNew.isBlank()) "🔒 Kilidi değiştir (şifre yazın)" else "🔒 Kaydet", { if (pinNew.isBlank()) { pinNew = ""; pinAsk = true } else pinAsk = true })
+        }
+        if (ph) OutlinedTextField(q, { q = it }, placeholder = { Text("Kategori ara…") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
         if (loading) CircularProgressIndicator(color = Cyan)
-        LazyColumn(Modifier.fillMaxHeight()) {
-            itemsIndexed(cats, key = { _, it -> it.id }) { i, c ->
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            itemsIndexed(shownCats, key = { _, it -> it.id }) { idx, c ->
+                val i = cats.indexOfFirst { it.id == c.id }
                 val k = catKey(kind, c)
                 val isHidden = hidden.contains(k)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
@@ -1222,7 +1260,9 @@ private fun CategoryManage(ctx: Context) {
                             Text(c.name, color = if (isHidden) Color.Gray else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
+                    ActionButton("Kanallar", { editCat = catKey(kind, c) })
+                    Spacer(Modifier.width(6.dp))
                     ActionButton("▲", {
                         if (i > 0) {
                             val l = cats.toMutableList(); l.add(i - 1, l.removeAt(i)); cats = l
@@ -1231,11 +1271,99 @@ private fun CategoryManage(ctx: Context) {
                     })
                     Spacer(Modifier.width(6.dp))
                     ActionButton("▼", {
-                        if (i < cats.size - 1) {
+                        if (i >= 0 && i < cats.size - 1) {
                             val l = cats.toMutableList(); l.add(i + 1, l.removeAt(i)); cats = l
                             Prefs.setCatOrder(ctx, kind.name, l.map { it.id })
                         }
                     })
+                }
+            }
+        }
+    }
+}
+
+/** Ebeveyn kilidi PIN girişi. */
+@Composable
+fun PinGate(correct: () -> String, onOk: () -> Unit, onCancel: () -> Unit, title: String = "Bu kanal şifreli") {
+    var pin by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    BackHandler { onCancel() }
+    Surface(color = Color(0xFF0B0E12), modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text("🔒", fontSize = 46.sp)
+            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+            Text("Şifreyi girin", color = Color.Gray, fontSize = 14.sp)
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(8); err = "" },
+                singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                modifier = Modifier.width(220.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
+            if (err.isNotBlank()) Text(err, color = Accent, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionButton("← Geri", onCancel)
+                ActionButton("Giriş", { if (pin == correct()) onOk() else { err = "Yanlış şifre"; pin = "" } })
+            }
+        }
+    }
+}
+
+/** Seçili kategorideki kanalları gizle / sil. */
+@Composable
+private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName: String, onBack: () -> Unit) {
+    var list by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
+    var hidden by remember { mutableStateOf(Prefs.hiddenChans(ctx)) }
+    var deleted by remember { mutableStateOf(Prefs.deletedChans(ctx)) }
+    var q by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(kind, catId) {
+        loading = true
+        val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
+        if (p != null) runCatching {
+            val all = if (Panels.map.size > 1) Panels.rawItems(ctx, p, kind)
+                else (if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind))
+            list = all.filter { it.categoryId == catId }
+        }
+        loading = false
+    }
+    val shown = list.filter { q.isBlank() || it.name.contains(q, true) }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ActionButton("← Geri", onBack)
+            Spacer(Modifier.width(10.dp))
+            Text(catName, color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("${shown.size}", color = Color.Gray, fontSize = 13.sp)
+        }
+        OutlinedTextField(q, { q = it }, placeholder = { Text("Kanal ara…") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
+        Text("☑ Gizle  ·  Sil: kalıcı olarak listeden kaldırılır", color = Color.Gray, fontSize = 12.sp)
+        if (loading) CircularProgressIndicator(color = Cyan)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            itemsIndexed(shown, key = { _, it -> "ce-${it.id}-${it.name}" }) { _, ch ->
+                val k = Prefs.chanKey(ch)
+                val h = k in hidden; val d = k in deleted
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1A1F26), modifier = Modifier.weight(1f).clickable {
+                        hidden = if (h) hidden - k else hidden + k; Prefs.setHiddenChans(ctx, hidden) }) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (h) "☐ " else "☑ ", color = if (h) Color.Gray else Cyan, fontSize = 17.sp)
+                            AsyncImage(model = ch.icon, contentDescription = null, contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(36.dp, 26.dp).clip(RoundedCornerShape(3.dp)).background(Color.White).padding(2.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(ch.name, color = if (h || d) Color.Gray else Color.White, fontSize = 14.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, textDecoration = if (h || d) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Surface(shape = RoundedCornerShape(6.dp), color = if (d) Color(0xFF2E7D32) else Color(0xFF7A1F1F), modifier = Modifier.clickable {
+                        deleted = if (d) deleted - k else deleted + k; Prefs.setDeletedChans(ctx, deleted)
+                        hidden = if (d) hidden else hidden + k; Prefs.setHiddenChans(ctx, hidden) }) {
+                        Text(if (d) "Geri al" else "Sil", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
+                    }
                 }
             }
         }
