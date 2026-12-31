@@ -452,9 +452,14 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
     }
     var retry by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    var pErr by remember { mutableStateOf("") }
+    var pState by remember { mutableIntStateOf(0) }
     DisposableEffect(player) {
         val l = object : androidx.media3.common.Player.Listener {
-            override fun onPlayerError(e: androidx.media3.common.PlaybackException) { if (retry < 2) scope.launch { delay(1500); retry++ } }
+            override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
+                pErr = e.errorCodeName + ": " + (e.message ?: "")
+                if (retry < 3) scope.launch { delay(1500); retry++ } }
+            override fun onPlaybackStateChanged(st: Int) { pState = st; if (st == 3) pErr = "" }
         }
         player.addListener(l); onDispose { player.removeListener(l); player.release() }
     }
@@ -470,11 +475,18 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         val c = ch ?: return@LaunchedEffect
         delay(300)
         runCatching {
-            player.setMediaItem(MediaItem.fromUri(streamUrl(Panels.resolve(c, p), c))); player.prepare(); player.play()
+            val u = streamUrl(Panels.resolve(c, p), c)
+            val mime = if (u.contains(".m3u8", true) || u.contains("type=m3u", true)) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null
+            player.setMediaItem(MediaItem.Builder().setUri(u).setMimeType(mime).build())
+            player.prepare(); player.playWhenReady = true
         }
     }
     Column(modifier.background(Color(0xFF171B21), RoundedCornerShape(10.dp)).padding(14.dp)) {
-        Text("Ön izleme", color = Color.Gray, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ÖN İZLEME", color = Color.Gray, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(when { pErr.isNotBlank() -> "⚠ " + pErr.take(90); pState == 3 -> "● Oynatılıyor"; pState == 2 -> "… Yükleniyor"; pErr.isNotBlank() -> "⚠ Hata"; else -> "… Bağlanıyor" },
+                color = if (pErr.isNotBlank()) Color(0xFFFF8A80) else Cyan, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(8.dp))
         if (ch == null) { Text("Kanal seçin", color = Color.Gray); return@Column }
         Box(Modifier.fillMaxWidth().weight(1.25f).clip(RoundedCornerShape(8.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
