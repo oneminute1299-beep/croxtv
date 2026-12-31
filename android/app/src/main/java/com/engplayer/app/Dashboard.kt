@@ -200,11 +200,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                         when (item) {
                             NavItem.EXIT -> exit = true
                             NavItem.SETTINGS -> { settingsKey++; nav = item }
-                            NavItem.LIVE -> {
-                                nav = item
-                                val list = LiveCache.list.ifEmpty { LiveCache.all }
-                                if (list.isNotEmpty()) playLive(list) else showChannels = true
-                            }
+                            NavItem.LIVE -> { nav = item; showChannels = true } // önce önizlemeli kanal listesi
                             else -> nav = item
                         }
                     }, Modifier.fillMaxWidth().padding(vertical = 4.dp), if (i == 0) firstNav else null, RoundedCornerShape(8.dp)) {
@@ -237,7 +233,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 Text(dateText(), color = Color.LightGray, fontSize = 16.sp)
             }
             when (nav) {
-                NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { playLive(LiveCache.all.ifEmpty { LiveCache.list }) })
+                NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { showChannels = true })
                 NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE) { nav = NavItem.LIVE }
                 NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES) { nav = NavItem.LIVE }
                 NavItem.ACCOUNTS -> if (addKey > 0) key(addKey) {
