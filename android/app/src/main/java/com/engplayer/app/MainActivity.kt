@@ -197,7 +197,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 LaunchedEffect(Unit) {
                     // kaldığı yerden devam
-                    val start = intent.getLongExtra("startMs", 0L)
+                    val start = intent.getLongExtra("startMs", 0L).takeIf { it > 0 } ?: Prefs.resumePos(this@PlayerActivity, resumeItem)
                     if (live || start <= 0) { ui.resumed = true; return@LaunchedEffect }
                     var waited = 0
                     while (ui.player?.playbackState != Player.STATE_READY && waited < 60000) { kotlinx.coroutines.delay(300); waited += 300 }
@@ -418,7 +418,8 @@ class PlayerActivity : ComponentActivity() {
         super.onPause()
         if (!intent.getBooleanExtra("live", false)) ui.player?.let { if (ui.resumed && it.playbackState != Player.STATE_BUFFERING) Prefs.setResumePos(this, resumeItem, it.currentPosition) }
         // ana ekrana/başka uygulamaya geçildi: hâlâ oynuyorsa mini pencere (menüler/diyaloglar bunu tetiklemez)
-        if (!isFinishing) tryPip()
+        val screenOff = !(getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        if (!isFinishing && !screenOff) tryPip()
     }
 
     /** Kullanıcı geri tuşu/ana menüyle çıktı: bir dahaki açılışta kaldığı yayına dönme. */
@@ -444,7 +445,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (isFinishing || isChangingConfigurations) return
-        if (android.os.Build.VERSION.SDK_INT >= 26 && (isInPictureInPictureMode || (pipWanted && canPip()))) {
+        val screenOff = !(getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        if (!screenOff && android.os.Build.VERSION.SDK_INT >= 26 && (isInPictureInPictureMode || (pipWanted && canPip()))) {
             Prefs.setResumeLast(this, true)
         } else if (Prefs.backgroundPlay(this)) {
             Prefs.setResumeLast(this, true)

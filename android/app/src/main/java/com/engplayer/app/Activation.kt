@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONArray
 
 /** Tek sunucu ayarı: yeni aktivasyon sunucusunu değiştirmek için yalnızca API_BASE yeterlidir. */
 object Net { val base: String get() = BuildConfig.API_BASE.trimEnd('/') }
@@ -112,6 +113,15 @@ object SiteApi {
 
 object PanelApi {
     /** Panel kodu → sunucu adresi arka planda gelir; müşteri yalnızca kullanıcı adı ve şifre girer. */
+    suspend fun list(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("${Net.base}/api/panels").header("Accept", "application/json").build()
+        XtreamClient.http.newCall(req).execute().use { r ->
+            val arr = JSONArray(r.body?.string().orEmpty())
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { o ->
+                o.optString("panel_code").takeIf { it.isNotBlank() }?.let { Pair(it, o.optString("name")) } } }
+        }
+    }
+
     suspend fun lookup(panelCode: String): Pair<String, String> = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(panelCode.trim(), "UTF-8").replace("+", "%20")
         val req = Request.Builder().url("${Net.base}/api/panel/$encoded").header("Accept", "application/json").build()

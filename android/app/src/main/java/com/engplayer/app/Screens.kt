@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
@@ -91,11 +92,12 @@ fun ExitDialog(onCancel: () -> Unit, onExit: () -> Unit) {
 
 @Composable
 fun BrandedTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, password: Boolean = false, requester: FocusRequester? = null, placeholder: String = "") {
-    // Şifre artık gizlenmiyor: yanlış yazılan şifre görülebilsin.
+    // Şifre ilk başta açık gelir; göz simgesiyle gizlenip gösterilebilir.
+    var show by remember { mutableStateOf(true) }
     OutlinedTextField(value, onChange, label = { Text(label) }, placeholder = if (placeholder.isNotBlank()) { { Text(placeholder) } } else null, singleLine = true,
-        visualTransformation = VisualTransformation.None,
+        visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-        trailingIcon = null,
+        trailingIcon = if (password && BuildConfig.PHONE) ({ Text(if (show) "\uD83D\uDC41 Gizle" else "\uD83D\uDC40 Göster", color = com.engplayer.app.Cyan, modifier = Modifier.clickable { show = !show }) }) else null,
         modifier = modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier))
 }
 
@@ -539,7 +541,9 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
     var needPass by remember { mutableStateOf(false) }
     var allowed by remember { mutableStateOf(true) }
     var resolved by remember { mutableStateOf("") }
+    var panels by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (BuildConfig.PHONE) panels = runCatching { PanelApi.list() }.getOrDefault(listOf()) }
     // kısa kod girilirse (nokta/eğik çizgi yok) yönetim panelindeki panel kodu aranır
     fun isCode(s: String) = s.isNotBlank() && !s.contains('.') && !s.contains('/') && !s.contains(':')
     LaunchedEffect(server) {
@@ -555,7 +559,17 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
         BrandedTextField("Hesap adı (opsiyonel)", name, { name = it }, placeholder = "ör. Germany")
         if (type == SourceType.M3U) BrandedTextField("M3U liste adresi", url, { url = it })
         else {
-            BrandedTextField("Sunucu adresi veya panel kodu (ör. 2)", server, { server = it })
+            BrandedTextField("Sunucu adresi veya panel kodu", server, { server = it }, placeholder = "http://sunucu:8080 veya panel kodu")
+            if (panels.isNotEmpty()) {
+                Text("Paneller", color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                panels.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (code, nm) ->
+                            ActionButton((if (server.trim() == code) "● " else "") + code + " · " + nm, { server = code; type = SourceType.XTREAM; name = if (name.isBlank()) nm else name })
+                        }
+                    }
+                }
+            }
             BrandedTextField("Kullanıcı adı", user, { user = it })
             BrandedTextField("Şifre", pass, { pass = it }, password = true)
         }

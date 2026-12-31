@@ -628,7 +628,7 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
     val site = Prefs.branding(ctx)?.siteUrl ?: ""
     remember(site) { ActivationQrPayload.setSite(site) }
     val qr = remember(mac, site) { activationQr(mac) }
-    var mode by remember { mutableIntStateOf(0) } // 0 = seçim, 1 = QR, 2 = manuel
+    var mode by remember { mutableIntStateOf(if (BuildConfig.PHONE) 2 else 0) } // 0 = seçim, 1 = QR, 2 = manuel
     var state by remember { mutableStateOf(Activation()) }
     var error by remember { mutableStateOf("") }
     BackHandler { if (mode != 0) mode = 0 else onBack() }

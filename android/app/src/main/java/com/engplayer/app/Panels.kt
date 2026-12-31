@@ -112,8 +112,15 @@ object Panels {
 
     /** Birleşik modda film/dizi listesi (önbellekli). */
     suspend fun items(ctx: Context, p: Playlist, kind: StreamKind): List<StreamItem> {
-        if (!Prefs.allPanels(ctx)) return itemsOf(p, kind)
         val ck = "PK:items:${kind.name}"
+        if (!Prefs.allPanels(ctx)) {
+            val sk = "$ck:${(p.server + "_" + p.username).replace(Regex("[^A-Za-z0-9]"), "_").take(40)}"
+            (Cache.data[sk] as? List<StreamItem>)?.let { return it }
+            DiskCache.loadItems(ctx, sk)?.let { Cache.data[sk] = it; return it }
+            val one = itemsOf(p, kind)
+            if (one.isNotEmpty()) { Cache.data[sk] = one; DiskCache.saveItems(ctx, sk, one) }
+            return one
+        }
         (Cache.data[ck] as? List<StreamItem>)?.let { return it }
         DiskCache.loadItems(ctx, ck)?.let { Cache.data[ck] = it; return it }
         val list = withContext(Dispatchers.IO) {
@@ -127,8 +134,15 @@ object Panels {
     }
 
     suspend fun categories(ctx: Context, p: Playlist, kind: StreamKind): List<Category> {
-        if (!Prefs.allPanels(ctx)) return Repo.categories(p, kind)
         val ck = "PK:cats:${kind.name}"
+        if (!Prefs.allPanels(ctx)) {
+            val sk = "$ck:${(p.server + "_" + p.username).replace(Regex("[^A-Za-z0-9]"), "_").take(40)}"
+            (Cache.data[sk] as? List<Category>)?.let { return it }
+            DiskCache.loadCats(ctx, sk)?.let { Cache.data[sk] = it; return it }
+            val one = Repo.categories(p, kind)
+            if (one.isNotEmpty()) { Cache.data[sk] = one; DiskCache.saveCats(ctx, sk, one) }
+            return one
+        }
         (Cache.data[ck] as? List<Category>)?.let { return it }
         DiskCache.loadCats(ctx, ck)?.let { Cache.data[ck] = it; return it }
         val list = withContext(Dispatchers.IO) {

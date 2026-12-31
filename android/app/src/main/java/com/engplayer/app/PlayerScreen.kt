@@ -229,20 +229,13 @@ fun PlayerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)
         .pointerInput(phone, locked, live) {
             if (!phone || locked) { detectTapGestures { if (locked) { lockHint = true; gScope.launch { delay(3000); lockHint = false } } else toggleControls() }; return@pointerInput }
-            // VLC tarzı: iki kez dokun = ±10 sn, yatay sürükle = sar, dikey sağ = ses, dikey sol = parlaklık
-            // dokun: +5 sn · uzun bas: kumanda · iki kez dokun: sol -10 sn, sağ +10 sn
+            // telefon: dokunma SARMAZ. 1. dokun: ilerleme çubuğu + başlık, 2. dokun: kapat, uzun bas: kumanda
             detectTapGestures(
-                onLongPress = { toggleControls() },
-                // 1. dokun: sadece ilerleme çubuğu · 2. dokun: sağ +5 sn, sol -5 sn
-                onTap = { off ->
-                    if (live || dur <= 0) toggleControls()
-                    else if (!ui.showControls || ui.infoOnly || ui.overlay) {
-                        ui.overlay = false; ui.quickPanel = false; ui.showControls = true; ui.infoOnly = true; ui.lastAct++
-                    } else seekPhone(if (off.x < size.width / 2f) -5000L else 5000L)
-                },
-                onDoubleTap = { off ->
-                    if (!live && dur > 0) seekPhone(if (off.x < size.width / 2f) -5000L else 5000L)
-                })
+                onLongPress = { ui.showControls = true; ui.infoOnly = false },
+                onTap = { if (live) toggleControls()
+                    else if (ui.showControls && !ui.infoOnly) { ui.showControls = false; ui.infoOnly = false }
+                    else { ui.showControls = true; ui.infoOnly = true; ui.lastAct++ } },
+                onDoubleTap = { off -> if (!live && dur > 0) { val left = off.x < size.width / 2f; ui.seek(if (left) -5000 else 5000); ui.lastAct++ } })
         }
         .pointerInput(phone, locked, live, dur) {
             if (!phone || locked || live) return@pointerInput
@@ -263,7 +256,7 @@ fun PlayerScreen(
                         val ax = ch.position.x - down.position.x; val ay = ch.position.y - down.position.y
                         if (kotlin.math.abs(ax) > 24 || kotlin.math.abs(ay) > 24) {
                             mode = when {
-                                kotlin.math.abs(ax) > kotlin.math.abs(ay) -> if (live) 0 else 1
+                                kotlin.math.abs(ax) > kotlin.math.abs(ay) -> 0
                                 down.position.x > w / 2 -> 2
                                 else -> 3
                             }
@@ -321,7 +314,7 @@ fun PlayerScreen(
                 if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(5.dp)))
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (BuildConfig.PHONE) 24.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val sub = if (live) (if (epg.isBlank()) "EPG Bilgisi Yok" else epg) else (if (dur > 0) "${fmt(pos)} / ${fmt(dur)}" else "")
                     Text(sub + (if (catName.isNotBlank()) "  ·  $catName" else ""), color = Color.LightGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -358,18 +351,20 @@ fun PlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(5.dp)))
                     Spacer(Modifier.width(10.dp))
-                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (BuildConfig.PHONE) 24.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (live) Text(if (epg.isBlank()) "EPG Bilgisi Yok" else epg, color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
-                else if (dur > 0) Text("${fmt(pos)} / ${fmt(dur)}", color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                else if (dur > 0) Text("${fmt(pos)} / ${fmt(dur)}", color = Color.LightGray, fontSize = if (BuildConfig.PHONE) 17.sp else 13.sp, maxLines = 1)
             }
             // film/dizi: başlayınca yalnız ince ilerleme çubuğu (alt butonlar yok)
-            if (!live && dur > 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 40.dp, vertical = 34.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(fmt(pos), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(6.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
-                Text(fmt(dur), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (!live && dur > 0) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(fmt(pos), color = Color.White, fontSize = if (BuildConfig.PHONE) 18.sp else 14.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(if (BuildConfig.PHONE) 10.dp else 6.dp), color = Cyan, trackColor = Color(0x66FFFFFF))
+                    Text(fmt(dur), color = Color.White, fontSize = if (BuildConfig.PHONE) 18.sp else 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         // alt kumanda şeridi: yalnız ◄ ile açılır. Film/dizide ilerleme çubuğu YOK (5 sn sarım kullanılır),
@@ -392,9 +387,10 @@ fun PlayerScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play() }, playReq)
                     if (live && ui.channels.isNotEmpty()) SmallBtn("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
+                    else if (phone) { SmallBtn("⏪ -5 sn", { ui.seek(-5000) }); SmallBtn("⏩ +5 sn", { ui.seek(5000) }) }
                     else { SmallBtn("⏪ -30sn", { ui.seek(-30000) }); SmallBtn("⏪ -1dk", { ui.seek(-60000) }) }
                     if (live && ui.channels.isNotEmpty()) SmallBtn("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
-                    else { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
+                    else if (!phone) { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
                     if (!live) SmallBtn("Hız ${speed}x", {
                         val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                         speed = n[(n.indexOf(speed) + 1).mod(n.size)]

@@ -275,13 +275,14 @@ export default {
         return json(env, { status: "ok" });
       }
       if (path === "/api/panels") {
-        return json(env, await all(env.DB.prepare("SELECT id, name FROM panels WHERE active = 1 ORDER BY sort_order, id")));
+        return json(env, (await all<Row>(env.DB.prepare("SELECT id, name, panel_code FROM panels WHERE active = 1 ORDER BY sort_order, id"))).map(r => ({ ...r, panel_code: String(r.panel_code || "").trim() || String(r.id) })));
       }
 
       match = path.match(/^\/api\/panel\/([^/]+)$/);
       if (match && m === "GET") {
         const pc = decodeURIComponent(match[1]).trim();
-        const p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE panel_code = ? AND active = 1").bind(pc));
+        let p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE panel_code = ? AND active = 1").bind(pc));
+        if (!p && /^\d+$/.test(pc)) p = await first<Row>(env.DB.prepare("SELECT * FROM panels WHERE id = ? AND active = 1").bind(Number(pc)));
         if (!p) return json(env, { status: "error", message: "Panel kodu bulunamadı." }, 404);
         return json(env, { status: "ok", id: p.id, name: p.name, server: p.server });
       }
