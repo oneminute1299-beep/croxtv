@@ -334,6 +334,9 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
     selS?.let { SeriesDetail(ctx, p, it) { selS = null } }
 }
 
+/** Son önizlenen/oynatılan canlı kanal. */
+object LastPreview { var id: Long = -1L }
+
 @Composable
 fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit) {
     var selCat by remember { mutableStateOf("") }
@@ -377,10 +380,17 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     val filtered = remember(selCat, pf, LiveCache.all) {
         LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selCat.isBlank() || it.categoryId == selCat) }
     }
-    var previewIdx by remember(selCat, pf) { mutableIntStateOf(if (filtered.size > 1) 1 else 0) }
+    // -1 = henüz önizleme yok: kategori değişince kanal KENDİLİĞİNDEN başlamaz, odak 2. kanaldadır
+    var previewIdx by remember(selCat, pf) { mutableIntStateOf(-1) }
+    val startIdx = if (filtered.size > 1) 1 else 0 // ilk kanal (tanıtım) atlanır
     val startFr = remember(selCat, pf) { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(selCat, pf) { delay(120); runCatching { startFr.requestFocus() } } // ilk kanal (tanıtım) atlanır
-    var picked by remember(selCat, pf) { mutableIntStateOf(-1) } // OK ile seçilen kanal; 2. OK oynatır
+    LaunchedEffect(selCat, pf) { delay(120); runCatching { startFr.requestFocus() } }
+    var picked by remember(selCat, pf) { mutableIntStateOf(-1) } // OK ile seçilen kanal; 2. OK tam ekran
+    // tam ekrandan geri dönünce aynı kanal önizlemede devam eder
+    LaunchedEffect(Unit) {
+        val i = filtered.indexOfFirst { it.id == LastPreview.id }
+        if (i >= 0 && previewIdx < 0) { previewIdx = i; picked = i }
+    }
     LaunchedEffect(filtered) { if (previewIdx >= filtered.size) previewIdx = 0; picked = -1 }
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val dmD = LocalContext.current.resources.displayMetrics
@@ -401,7 +411,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
                             var mf by remember { mutableStateOf(false) }
-                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i } }, Modifier.fillMaxWidth().then(if (i == previewIdx) Modifier.focusRequester(startFr) else Modifier).onFocusChanged { mf = it.isFocused }, null, RoundedCornerShape(6.dp)) {
+                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i; LastPreview.id = ch.id } }, Modifier.fillMaxWidth().then(if (i == (if (previewIdx >= 0) previewIdx else startIdx)) Modifier.focusRequester(startFr) else Modifier).onFocusChanged { mf = it.isFocused }, null, RoundedCornerShape(6.dp)) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
@@ -468,7 +478,7 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
     val curUrl = remember(ch, p) { ch?.let { streamUrl(Panels.resolve(it, p), it) } ?: "" }
     val player = remember {
         // tam ekrandan dönen aynı yayın ise oynatıcı devralınır (yeniden bağlanma yok)
-        PlayerHandoff.take(curUrl) ?: ExoPlayer.Builder(ctx).build().apply {
+        PlayerHandoff.take(curUrl) ?: ExoPlayer.Builder(ctx).build().also { PlayerHandoff.register(it) }.apply {
             volume = if (Prefs.previewSound(ctx)) 1f else 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(android.net.Uri.EMPTY)); clearMediaItems()
             // küçük önizleme penceresi: en fazla 720p (kasmasın)
@@ -486,7 +496,7 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
                 if (retry < 3) scope.launch { delay(1500); retry++ } }
             override fun onPlaybackStateChanged(st: Int) { pState = st; if (st == 3) pErr = "" }
         }
-        player.addListener(l); onDispose { player.removeListener(l); PlayerHandoff.give(player) }
+        player.addListener(l); onDispose { player.removeListener(l); PlayerHandoff.unregister(player); PlayerHandoff.give(player) }
     }
     DisposableEffect(lifecycle) {
         val lc = lifecycle?.lifecycle

@@ -120,7 +120,7 @@ fun PlayerScreen(
         val loadControl = if (live) DefaultLoadControl.Builder()
             .setBufferDurationsMs(2000, 15000, 1000, 2000).build() else DefaultLoadControl()
         // önizlemeden gelindiyse aynı oynatıcı devralınır (kararma/yeniden bağlanma yok)
-        PlayerHandoff.take(url) ?: ExoPlayer.Builder(ctx).setLoadControl(loadControl).build().apply {
+        PlayerHandoff.take(url) ?: ExoPlayer.Builder(ctx).setLoadControl(loadControl).build().also { PlayerHandoff.register(it) }.apply {
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onPlayerError(e: PlaybackException) {
@@ -135,7 +135,7 @@ fun PlayerScreen(
         }
     }
     // oynatıcıdan çıkılınca bağlantı HEMEN kesilir (panelle takılı kalmaz)
-    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; PlayerHandoff.give(player) } }
+    DisposableEffect(player) { ui.player = player; onDispose { ui.player = null; PlayerHandoff.unregister(player); PlayerHandoff.give(player) } }
     // -1 = kapalı, -2 = gömülü, >=0 = harici altyazı
     var subSel by remember { mutableIntStateOf(-1) }
     val subFiles = remember(subtitleUrls) { subtitleUrls.mapIndexed { i, (_, u) -> u to downloadSub(ctx, u, i) }.filter { it.second != null } }

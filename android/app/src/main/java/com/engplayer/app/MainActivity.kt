@@ -224,7 +224,8 @@ class PlayerActivity : ComponentActivity() {
                 }
                 PlayerScreen(ui, extraUrl, extraTitle, category, extraLogo, live, epg, now,
                     // listeden kanal seçilince liste kapanır, yalnız sol üstte kanal adı görünür
-                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i; ui.curSeq++; ui.showControls = false; ui.infoOnly = false },
+                    onPickChannel = { i -> ui.channels = LiveCache.list; LiveCache.index = i; ui.curIndex = i; ui.curSeq++; ui.showControls = false; ui.infoOnly = false
+                        if (intent.getBooleanExtra("live", false)) LiveCache.list.getOrNull(i)?.let { LastPreview.id = it.id } },
                     onPickItem = { ch -> pickItem(ch) },
                     onExternal = { ch -> runCatching {
                         startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -267,6 +268,7 @@ class PlayerActivity : ComponentActivity() {
                     if (idx in list.indices) {
                         ui.channels = list; ui.curIndex = idx; LiveCache.index = idx; ui.curSeq++
                         ui.overlay = false; ui.infoOnly = true; ui.showControls = true
+                        LastPreview.id = list[idx].id
                     } else android.widget.Toast.makeText(this@PlayerActivity, "Bu listede $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 return true
