@@ -389,10 +389,15 @@ object Prefs {
     fun setHiddenChans(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("hidden_chans", s).apply()
     fun deletedChans(ctx: Context): Set<String> = p(ctx).getStringSet("deleted_chans", emptySet())?.toSet() ?: emptySet()
     fun setDeletedChans(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("deleted_chans", s).apply()
+    fun movedChans(ctx: Context): Map<String, String> = runCatching {
+        val o = org.json.JSONObject(p(ctx).getString("moved_chans", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() }
+    }.getOrDefault(emptyMap())
+    fun setMovedChans(ctx: Context, m: Map<String, String>) = p(ctx).edit().putString("moved_chans", org.json.JSONObject(m as Map<String, Any>).toString()).apply()
     fun chanFilter(ctx: Context, list: List<StreamItem>): List<StreamItem> {
-        val h = hiddenChans(ctx); val d = deletedChans(ctx)
-        if (h.isEmpty() && d.isEmpty()) return list
-        return list.filter { val k = chanKey(it); k !in h && k !in d }
+        val h = hiddenChans(ctx); val d = deletedChans(ctx); val m = movedChans(ctx)
+        if (h.isEmpty() && d.isEmpty() && m.isEmpty()) return list
+        return list.filter { val k = chanKey(it); k !in h && k !in d }.map { val n = m[chanKey(it)]; if (n != null && n != it.categoryId) it.copy(categoryId = n) else it }
     }
     fun hiddenCats(ctx: Context): Set<String> = p(ctx).getStringSet("hidden_cats", emptySet())?.toSet() ?: emptySet()
     fun setHiddenCats(ctx: Context, s: Set<String>) = p(ctx).edit().putStringSet("hidden_cats", s).apply()

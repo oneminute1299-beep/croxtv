@@ -1186,15 +1186,14 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             Spacer(Modifier.height(16.dp))
             Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Color.Gray, fontSize = 13.sp)
         }
-        if (showCats && BuildConfig.PHONE) androidx.compose.ui.window.Dialog(onDismissRequest = { showCats = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            Surface(color = BgDark, modifier = Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ActionButton("← Geri", { showCats = false })
+        if (showCats && BuildConfig.PHONE) {
+            val dm = LocalContext.current.resources.displayMetrics
+            androidx.compose.ui.window.Dialog(onDismissRequest = { showCats = false },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                Surface(color = BgDark, modifier = Modifier.size((dm.widthPixels / dm.density).dp, (dm.heightPixels / dm.density).dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        CategoryManage(ctx, onClose = { showCats = false })
                     }
-                    Spacer(Modifier.height(6.dp))
-                    CategoryManage(ctx)
                 }
             }
         }
@@ -1203,7 +1202,7 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
 }
 
 @Composable
-private fun CategoryManage(ctx: Context) {
+private fun CategoryManage(ctx: Context, onClose: (() -> Unit)? = null) {
     var kind by remember { mutableStateOf(StreamKind.LIVE) }
     var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
     var hidden by remember { mutableStateOf(Prefs.hiddenCats(ctx)) }
@@ -1218,31 +1217,60 @@ private fun CategoryManage(ctx: Context) {
         loading = true
         val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
         if (p != null) runCatching { Repo.categories(p, kind) }.onSuccess { cats = it }
-        cats = applyCatPrefs(ctx, kind, cats)
+        cats = cats.sortedBy { c -> Prefs.catOrder(ctx, kind.name).indexOf(c.id).let { if (it < 0) 9999 else it } }
         loading = false
     }
     editCat?.let { cid ->
         val c = cats.firstOrNull { catKey(kind, it) == cid }
         if (c != null) { ChannelEditor(ctx, kind, c.id, c.name) { editCat = null }; return@let }
     }
-    if (pinAsk) Box(Modifier.fillMaxSize()) { PinGate(correct = { Prefs.pin(ctx) }, onOk = { if (pinNew.isNotBlank()) { Prefs.setPin(ctx, pinNew); pinNew = ""; android.widget.Toast.makeText(ctx, "Yeni şifre kaydedildi", android.widget.Toast.LENGTH_SHORT).show() }; pinAsk = false },
-        onCancel = { pinAsk = false }, title = "Mevcut ebeveyn şifresini girin (varsayılan 1997)") }
+    var pinEdit by remember { mutableStateOf(false) }
+    if (pinAsk) { PinGate(correct = { Prefs.pin(ctx) }, onOk = { pinAsk = false; pinEdit = true },
+        onCancel = { pinAsk = false }, title = "Mevcut ebeveyn şifresini girin (varsayılan 1997)"); return }
+    if (pinEdit) androidx.compose.ui.window.Dialog(onDismissRequest = { pinEdit = false }) {
+        Surface(color = Color(0xFF141A21), shape = RoundedCornerShape(10.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Yeni ebeveyn şifresi", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(pinNew, { pinNew = it.filter { ch -> ch.isDigit() }.take(8) }, placeholder = { Text("Yeni şifre (rakam)") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton("← Vazgeç", { pinEdit = false })
+                    ActionButton("🔒 Kaydet", { if (pinNew.length >= 4) { Prefs.setPin(ctx, pinNew); pinNew = ""; pinEdit = false; android.widget.Toast.makeText(ctx, "Yeni şifre kaydedildi", android.widget.Toast.LENGTH_SHORT).show() } else android.widget.Toast.makeText(ctx, "En az 4 rakam", android.widget.Toast.LENGTH_SHORT).show() })
+                }
+            }
+        }
+    }
+    onClose?.let { BackHandler { it() } }
     Column(Modifier.fillMaxSize()) {
-        Text("Kategorileri gizle / sırala", fontSize = if (ph) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
+        if (onClose != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            ActionButton("← Geri", onClose)
+            Spacer(Modifier.width(10.dp))
+            Text("Kategorileri gizle / sırala", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1E5A73), modifier = Modifier.clickable { pinNew = ""; pinAsk = true }) {
+                Text("🔒 Şifreyi değiştir", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+            }
+        } else Text("Kategorileri gizle / sırala", fontSize = if (ph) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             items(StreamKind.entries.toList()) { k ->
                 val lbl = when (k) { StreamKind.LIVE -> "Canlı"; StreamKind.MOVIE -> "Film"; StreamKind.SERIES -> "Dizi" }
                 ActionButton(if (k == kind) "● " + lbl else lbl, { kind = k; q = "" }) }
         }
-        if (ph) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (ph && onClose == null) Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(pinNew, { pinNew = it.filter { ch -> ch.isDigit() }.take(8) }, placeholder = { Text("Yeni şifre") }, singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                 modifier = Modifier.width(150.dp), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
             Spacer(Modifier.width(8.dp))
             ActionButton(if (pinNew.isBlank()) "🔒 Kilidi değiştir (şifre yazın)" else "🔒 Kaydet", { if (pinNew.isBlank()) { pinNew = ""; pinAsk = true } else pinAsk = true })
         }
-        if (ph) OutlinedTextField(q, { q = it }, placeholder = { Text("Kategori ara…") }, singleLine = true,
+        if (ph && onClose == null) OutlinedTextField(q, { q = it }, placeholder = { Text("Kategori ara…") }, singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
+        if (onClose != null) OutlinedTextField(q, { q = it }, placeholder = { Text("Kategori ara…") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).height(54.dp),
             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
         if (loading) CircularProgressIndicator(color = Cyan)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -1318,15 +1346,45 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
     var deleted by remember { mutableStateOf(Prefs.deletedChans(ctx)) }
     var q by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var moved by remember { mutableStateOf(Prefs.movedChans(ctx)) }
+    var moveFor by remember { mutableStateOf<StreamItem?>(null) }
+    var allCats by remember { mutableStateOf<List<Category>>(emptyList()) }
     LaunchedEffect(kind, catId) {
         loading = true
         val p = Session.playlist ?: Prefs.playlists(ctx).firstOrNull()
         if (p != null) runCatching {
             val all = if (Panels.map.size > 1) Panels.rawItems(ctx, p, kind)
                 else (if (p.type == SourceType.M3U) Repo.m3uByKind(p, kind) else Repo.all(p, kind))
-            list = all.filter { it.categoryId == catId }
+            list = Prefs.chanFilter(ctx, all).filter { it.categoryId == catId }
+            allCats = Panels.categories(ctx, p, kind).sortedBy { c -> Prefs.catOrder(ctx, kind.name).indexOf(c.id).let { if (it < 0) 9999 else it } }
         }
         loading = false
+    }
+    moveFor?.let { ch ->
+        val key = Prefs.chanKey(ch)
+        androidx.compose.ui.window.Dialog(onDismissRequest = { moveFor = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(color = BgDark, modifier = Modifier.fillMaxWidth(.92f).fillMaxHeight(.85f)) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ActionButton("← Geri", { moveFor = null }); Spacer(Modifier.width(10.dp))
+                        Text("Taşı: " + ch.name, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.weight(1f))
+                    }
+                    Text("Kanalın aktarılacağı kategoriyi seçin", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(allCats.size, key = { i -> "mv-${allCats[i].id}" }) { i ->
+                            val c = allCats[i]
+                            if (c.id == ch.categoryId) return@items
+                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1A1F26), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                                moved = moved + (key to c.id); Prefs.setMovedChans(ctx, moved); moveFor = null
+                                list = list.filterNot { Prefs.chanKey(it) == key }
+                                android.widget.Toast.makeText(ctx, "\"" + ch.name + "\" → " + c.name, android.widget.Toast.LENGTH_SHORT).show()
+                            }) { Text(c.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) }
+                        }
+                    }
+                }
+            }
+        }
     }
     val shown = list.filter { q.isBlank() || it.name.contains(q, true) }
     Column(Modifier.fillMaxSize()) {
@@ -1339,7 +1397,7 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
         OutlinedTextField(q, { q = it }, placeholder = { Text("Kanal ara…") }, singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
-        Text("☑ Gizle  ·  Sil: kalıcı olarak listeden kaldırılır", color = Color.Gray, fontSize = 12.sp)
+        Text("☑ Gizle  ·  Taşı: başka kategoriye aktar  ·  Sil: listeden kaldır", color = Color.Gray, fontSize = 12.sp)
         if (loading) CircularProgressIndicator(color = Cyan)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(shown, key = { _, it -> "ce-${it.id}-${it.name}" }) { _, ch ->
@@ -1356,6 +1414,11 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
                             Text(ch.name, color = if (h || d) Color.Gray else Color.White, fontSize = 14.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textDecoration = if (h || d) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
                         }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    if (BuildConfig.PHONE) Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1E5A73), modifier = Modifier.clickable { moveFor = ch }) {
+                        Text("Taşı", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                     Surface(shape = RoundedCornerShape(6.dp), color = if (d) Color(0xFF2E7D32) else Color(0xFF7A1F1F), modifier = Modifier.clickable {
