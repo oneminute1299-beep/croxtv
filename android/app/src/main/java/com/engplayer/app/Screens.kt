@@ -72,12 +72,12 @@ fun Header(text: String, sub: String = "") {
 }
 
 @Composable
-fun PosterCard(item: StreamItem, onClick: () -> Unit, requester: FocusRequester? = null, modifier: Modifier = Modifier) {
+fun PosterCard(item: StreamItem, onClick: () -> Unit, requester: FocusRequester? = null, modifier: Modifier = Modifier, posterHeight: androidx.compose.ui.unit.Dp? = null) {
     FocusCard(onClick, modifier) {
         Column(Modifier.fillMaxWidth()) {
             AsyncImage(model = item.icon, contentDescription = item.name, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(.68f).background(Color(0xFF252B34)))
-            Text(item.name, modifier = Modifier.padding(10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = (if (posterHeight != null) Modifier.fillMaxWidth().height(posterHeight) else Modifier.fillMaxWidth().aspectRatio(.68f)).background(Color(0xFF252B34)))
+            Text(item.name, modifier = Modifier.padding(if (posterHeight != null) 4.dp else 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }

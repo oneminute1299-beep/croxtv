@@ -602,11 +602,13 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
             if (error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(error, color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ })
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize().padding(start = 4.dp)) {
+            // bir ekranda 2 sıra x 4 afiş (8 içerik)
+            val ph2 = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.34f
+            LazyVerticalGrid(columns = GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize().padding(start = 4.dp)) {
                 itemsIndexed(filtered, key = { i, it -> "${it.id}-${it.url}-$i" }) { i, item ->
                     Box {
-                        PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item })
+                        PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item }, posterHeight = ph2)
                         if (i < favShown.size && selected != FAV_CAT)
                             Text("★ Favoriler", color = Color(0xFF171B21), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))

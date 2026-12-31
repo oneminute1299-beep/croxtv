@@ -90,6 +90,8 @@ class PlayerUi {
     var numIndicator by mutableStateOf("")
     /** Alt butona her dokunuşta artar. */
     var actTick by mutableIntStateOf(0)
+    /** TV: ilerleme çubuğu odakta mı (odaktayken ◄► 30 sn sarar, 5 sn değil). */
+    var barFocused by mutableStateOf(false)
     var channels: List<StreamItem> = emptyList()
     /** Bu oturumda izlenen kanallar (en yeni başta) — "Son 10 Kanal" paneli için. */
     val recent: MutableList<StreamItem> = java.util.Collections.synchronizedList(mutableListOf())
@@ -383,19 +385,23 @@ fun PlayerScreen(
                         // TV: çubuk odaklanabilir; ◄ ► ile 10 sn sar, basılı tutunca hızlanır
                         var barF by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { delay(120); runCatching { seekReq.requestFocus() } }
+                        DisposableEffect(Unit) { onDispose { ui.barFocused = false } }
                         Row(Modifier.weight(1f).padding(horizontal = 12.dp).height(40.dp)
-                            .focusRequester(seekReq).onFocusChanged { barF = it.isFocused; if (it.isFocused) ui.lastAct++ }
+                            .focusRequester(seekReq).onFocusChanged { barF = it.isFocused; ui.barFocused = it.isFocused; if (it.isFocused) ui.lastAct++ }
                             .onKeyEvent { e ->
                                 val k = e.nativeKeyEvent.keyCode
                                 if (e.type == KeyEventType.KeyDown && (k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT || k == android.view.KeyEvent.KEYCODE_DPAD_LEFT)) {
-                                    ui.seek(if (k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) 10000 else -10000); true } else false }
+                                    // basılı tutunca hızlanır: 30 sn → 1 dk → 2 dk
+                                    val n = e.nativeKeyEvent.repeatCount
+                                    val step = when { n < 8 -> 30000L; n < 20 -> 60000L; else -> 120000L }
+                                    ui.seek(if (k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) step else -step); ui.lastAct++; true } else false }
                             .focusable(),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("◄ ", color = if (barF) Cyan else Color(0x66FFFFFF), fontSize = 18.sp)
                             androidx.compose.material3.LinearProgressIndicator(progress = { (pos.toFloat() / dur).coerceIn(0f, 1f) },
                                 modifier = Modifier.weight(1f).height(if (barF) 16.dp else 8.dp), color = Cyan, trackColor = Color(0x66FFFFFF), gapSize = 0.dp)
                             Text(" ►", color = if (barF) Cyan else Color(0x66FFFFFF), fontSize = 18.sp)
-                            if (barF) Text("  ◄► 10 sn", color = Cyan, fontSize = 13.sp)
+                            if (barF) Text("  ◄► sarma", color = Cyan, fontSize = 13.sp)
                         }
                     }
                     Text(fmt(dur), color = Color.White, fontSize = if (BuildConfig.PHONE) 18.sp else 14.sp, fontWeight = FontWeight.Bold)

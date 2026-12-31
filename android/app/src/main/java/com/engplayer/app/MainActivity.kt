@@ -16,11 +16,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,7 +34,6 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         setContent {
-            CrashDialog()
             EngTheme {
                 var activation by remember { mutableStateOf(Prefs.activation(this@MainActivity)
                     ?: Prefs.accounts(this@MainActivity).firstOrNull { it.status == "active" }
@@ -288,6 +282,9 @@ class PlayerActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> return channel(-1)
             }
         }
+        // film/dizi: ilerleme çubuğu odaktayken ◄► Compose'a bırakılır (çubuk 30 sn sarar)
+        if (!live && ui.barFocused && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT))
+            return super.onKeyDown(keyCode, event)
         when (keyCode) {
             // OK: katmanı aç (kapalıysa). Açıksa odak kanallara gider.
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
@@ -482,18 +479,4 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
-}
-
-@androidx.compose.runtime.Composable
-private fun CrashDialog() {
-    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CrashLog.take(appCtx)) }
-    val c = crash ?: return
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { crash = null },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { crash = null }) { androidx.compose.material3.Text("Kapat", color = Color.White) } },
-        containerColor = Color(0xFF141A21),
-        title = { androidx.compose.material3.Text("Önceki hata (fotoğrafını çek)", color = Color.White) },
-        text = { androidx.compose.foundation.layout.Column(Modifier.height(420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-            androidx.compose.material3.Text(c, color = Color(0xFFFFCDD2), fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) } })
 }
