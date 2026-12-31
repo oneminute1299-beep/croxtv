@@ -393,13 +393,15 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
             if (!loading && error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(error, color = Accent, modifier = Modifier.weight(1f)); TextButton({ retry++ }) { Text("Tekrar Dene", color = Cyan) }
             }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+            val posterH = ((maxHeight - 50.dp) / 2).coerceAtLeast(90.dp)
             LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 4 else 2), Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(filtered.size, key = { i -> "g$i-${filtered[i].id}-${filtered[i].name}" }) { i ->
                     val it = filtered[i]
                     Box {
                         Column(Modifier.fillMaxWidth().clickable { openItem(it) }) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34))) {
+                            Box(Modifier.fillMaxWidth().height(posterH).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34))) {
                                 AsyncImage(model = it.icon, contentDescription = it.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize())
                             }
@@ -411,6 +413,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
                                 modifier = Modifier.padding(5.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp))
                     }
                 }
+            }
             }
         }
     }
