@@ -425,7 +425,9 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                         }
                     }
                 }
-                PreviewPane(p, filtered.getOrNull(previewIdx), previewIdx + 1, filtered.size, Modifier.weight(1.9f).fillMaxHeight()) { ch ->
+                // kategori değişince oynayan kanal önizlemede DEVAM eder (yalnız liste değişir)
+                val pvCh = filtered.getOrNull(previewIdx) ?: (LiveCache.list.getOrNull(LiveCache.index)?.takeIf { it.id == LastPreview.id } ?: LiveCache.all.firstOrNull { it.id == LastPreview.id })
+                PreviewPane(p, pvCh, previewIdx + 1, filtered.size, Modifier.weight(1.9f).fillMaxHeight()) { ch ->
                     val i = filtered.indexOf(ch); if (i >= 0) onPlay(filtered, i)
                 }
             }

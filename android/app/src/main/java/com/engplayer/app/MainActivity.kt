@@ -285,7 +285,8 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         // film/dizi: ilerleme çubuğu odaktayken ◄► Compose'a bırakılır (çubuk 30 sn sarar)
-        if (!live && ui.barFocused && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT))
+        // çubuk GÖRÜNÜRKEN ve odaktayken ◄► 30 sn sarar; başka durumda 5 sn
+        if (!live && ui.barFocused && ui.showControls && ui.infoOnly && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT))
             return super.onKeyDown(keyCode, event)
         when (keyCode) {
             // OK: katmanı aç (kapalıysa). Açıksa odak kanallara gider.
@@ -352,7 +353,8 @@ class PlayerActivity : ComponentActivity() {
 
     /** Kontroller kapalıyken yan tuş: 5 sn sar, yalnız kısa gösterge çıkar. */
     private fun seekStep(ms: Long) {
-        if (ui.infoOnly) { ui.showControls = true; ui.lastAct++ }
+        // film/dizi: ekran boşken ◄► yalnız 5 sn sarar + kısa gösterge; çubuk/alt buton gelmez
+        // (çubuk yalnız OK veya ▼ ile açılır)
         ui.seek(ms); ui.seekToast = ms; ui.seekToastId++
     }
 

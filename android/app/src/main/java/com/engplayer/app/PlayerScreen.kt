@@ -386,6 +386,7 @@ fun PlayerScreen(
                         var barF by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { delay(120); runCatching { seekReq.requestFocus() } }
                         DisposableEffect(Unit) { onDispose { ui.barFocused = false } }
+                        LaunchedEffect(barF) { if (!barF) runCatching { seekReq.requestFocus() } } // odak çubukta kalsın (çıkınca sıfırlanır)
                         Row(Modifier.weight(1f).padding(horizontal = 12.dp).height(40.dp)
                             .focusRequester(seekReq).onFocusChanged { barF = it.isFocused; ui.barFocused = it.isFocused; if (it.isFocused) ui.lastAct++ }
                             .onKeyEvent { e ->
