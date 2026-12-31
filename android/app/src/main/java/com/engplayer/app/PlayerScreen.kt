@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -316,7 +317,8 @@ fun PlayerScreen(
                 if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(5.dp)))
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (BuildConfig.PHONE) 24.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (BuildConfig.PHONE) 24.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = if (BuildConfig.PHONE && live) Modifier.widthIn(max = 620.dp).basicMarquee(initialDelayMillis = 1000, repeatDelayMillis = 2500) else Modifier)
                     val sub = if (live) (if (epg.isBlank()) "EPG Bilgisi Yok" else epg) else (if (dur > 0) "${fmt(pos)} / ${fmt(dur)}" else "")
                     Text(sub + (if (catName.isNotBlank()) "  ·  $catName" else ""), color = Color.LightGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -353,7 +355,8 @@ fun PlayerScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (logo.isNotBlank()) AsyncImage(model = logo, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(5.dp)))
                     Spacer(Modifier.width(10.dp))
-                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (BuildConfig.PHONE) 24.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(num + title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (BuildConfig.PHONE) 24.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = if (BuildConfig.PHONE && live) Modifier.widthIn(max = 620.dp).basicMarquee(initialDelayMillis = 1000, repeatDelayMillis = 2500) else Modifier)
                 }
                 if (live) Text(if (epg.isBlank()) "EPG Bilgisi Yok" else epg, color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
                 else if (dur > 0) Text("${fmt(pos)} / ${fmt(dur)}", color = Color.LightGray, fontSize = if (BuildConfig.PHONE) 17.sp else 13.sp, maxLines = 1)

@@ -28,13 +28,14 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.Modifier
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -201,7 +202,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                     val ch = list[i]
                     val fav = isFav(ch)
                     Row(Modifier.fillMaxWidth().background(if (wide && prevSel?.id == ch.id && prevSel?.name == ch.name) Color(0xFF1E5A73) else Color.Transparent)
-                            .combinedClickable(onClick = { prevSel = ch }, onDoubleClick = { playItem(ctx, p ?: return@combinedClickable, ch, list) },
+                            .combinedClickable(onClick = { if (prevSel?.id == ch.id && prevSel?.name == ch.name) playItem(ctx, p ?: return@combinedClickable, ch, list) else prevSel = ch },
                             onLongClick = {
                                 Prefs.toggleFavItem(ctx, ch); favIds = Prefs.favIds(ctx)
                                 android.widget.Toast.makeText(ctx, if (isFav(ch)) "★ Favorilere eklendi" else "Favoriden çıkarıldı",
@@ -214,7 +215,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                                 modifier = Modifier.fillMaxSize().padding(3.dp))
                         }
                         Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) { Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                        Column(Modifier.weight(1f)) { Text(ch.name, maxLines = 1, fontSize = 15.sp, modifier = if (wide) Modifier.basicMarquee(initialDelayMillis = 1200, repeatDelayMillis = 2500) else Modifier)
                             if (Prefs.allPanels(ctx)) Panels.ownerName(ch).takeIf { it.isNotBlank() }?.let { Text(it, color = Color.Gray, fontSize = 11.sp) } }
                         TextButton({ Prefs.toggleFavItem(ctx, ch); favIds = Prefs.favIds(ctx) }) {
                             Text(if (fav) "★" else "☆", color = if (fav) Color(0xFFFFD54F) else Color.Gray, fontSize = 20.sp) }
@@ -222,7 +223,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
                 }
             }
         }
-        if (wide) PhonePreview(p, prevSel, Modifier.width(300.dp).fillMaxHeight().padding(end = 8.dp),
+        if (wide) PhonePreview(p, prevSel, Modifier.weight(1.25f).fillMaxHeight().padding(end = 8.dp),
             onPlay = { val ch = prevSel; if (ch != null && p != null) playItem(ctx, p, ch, list) })
     }
 }
@@ -279,7 +280,7 @@ private fun PhonePreview(p: Playlist?, item: StreamItem?, modifier: Modifier, on
                 verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(model = item.icon, contentDescription = null, modifier = Modifier.size(30.dp, 22.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
                 Spacer(Modifier.width(8.dp))
-                Text(item.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(item.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 1000, repeatDelayMillis = 2000))
                 Surface(shape = RoundedCornerShape(16.dp), color = Cyan, modifier = Modifier.clickable { onPlay() }) {
                     Text("▶ Tam ekran", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) }
             }
