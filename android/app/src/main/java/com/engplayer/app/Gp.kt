@@ -93,7 +93,8 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
     val catName = if (catIdx >= 0) cats.getOrNull(catIdx)?.name ?: "Tümü" else "Tüm Kanallar"
     var focused by remember { mutableStateOf(0) }
     var previewIdx by remember { mutableIntStateOf(0) } // üzerinde gezinilen kanal (otomatik önizleme)
-    LaunchedEffect(list) { if (previewIdx >= list.size) previewIdx = 0 }
+    var picked by remember { mutableIntStateOf(-1) }   // OK ile seçilen kanal; 2. OK tam ekran
+    LaunchedEffect(list) { if (previewIdx >= list.size) previewIdx = 0; picked = -1 }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
@@ -122,7 +123,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                             .focusRequester(if (i == 0) first else remember { FocusRequester() })
                             .border(2.dp, if (f) Color(0x66FFFFFF) else Color.Transparent, shape)
                             .background(if (f) Color(0x33FFFFFF) else Color.Transparent)
-                            .clickable { if (previewIdx == i) onPlay(list, i) else previewIdx = i },
+                            .clickable { if (picked == i) onPlay(list, i) else { picked = i; previewIdx = i } },
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("%03d".format(i + 1), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(72.dp), textAlign = TextAlign.Center)
@@ -130,7 +131,7 @@ fun GpLive(p: Playlist, all: List<StreamItem>, cats: List<Category>, loading: Bo
                                 AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize().padding(3.dp))
                             }
-                            if (i == focused) Text(" ▶", color = Color(0xFF4CAF50), fontSize = 18.sp, modifier = Modifier.padding(start = 10.dp))
+                            if (i == focused) Text(if (picked == i) " ▶" else "…", color = if (picked == i) Color(0xFF4CAF50) else Cyan, fontSize = 18.sp, modifier = Modifier.padding(start = 10.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(ch.name, color = Color.White, fontSize = 19.sp, maxLines = 1,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))

@@ -363,7 +363,8 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
         LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selCat.isBlank() || it.categoryId == selCat) }
     }
     var previewIdx by remember(selCat, pf) { mutableIntStateOf(0) }
-    LaunchedEffect(filtered) { if (previewIdx >= filtered.size) previewIdx = 0 }
+    var picked by remember(selCat, pf) { mutableIntStateOf(-1) } // OK ile seçilen kanal; 2. OK oynatır
+    LaunchedEffect(filtered) { if (previewIdx >= filtered.size) previewIdx = 0; picked = -1 }
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -376,12 +377,12 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selCat = "" })
-                    Text("Kanallar (${filtered.size})  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("Kanallar (${filtered.size})  ·  OK: ön izle  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         itemsIndexed(filtered, key = { i, it -> "${it.id}-$i" }) { i, ch ->
-                            FocusCard({ if (previewIdx == i) onPlay(filtered, i) else previewIdx = i }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp), onFocused = { previewIdx = i }) {
+                            FocusCard({ if (picked == i) onPlay(filtered, i) else { picked = i; previewIdx = i } }, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp), onFocused = { previewIdx = i }) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
