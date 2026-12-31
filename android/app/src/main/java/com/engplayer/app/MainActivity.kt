@@ -320,8 +320,9 @@ class PlayerActivity : ComponentActivity() {
                 return true
             } else if (live && ui.showControls) return true
             // canlıda: ekran boşken ► ile sağda favoriler + son 10 kanal paneli
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if ((!ui.showControls || (!live && ui.infoOnly)) && !ui.overlay && !ui.quickPanel) {
-                if (live) ui.quickPanel = true else seekStep(5000)
+            // canlıda bilgi çubuğu görünürken de ► ile favoriler + son kanallar paneli açılır
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if ((!ui.showControls || ui.infoOnly) && !ui.overlay && !ui.quickPanel) {
+                if (live) { ui.quickPanel = true; ui.showControls = false; ui.infoOnly = false } else seekStep(5000)
                 return true
             } else if (live && ui.showControls) return true // canlıda alt buton açıkken ◄► butonlar arasında gezinir
             // kumandanın renkli/Y/MENU tuşu: oynayan kanalı favoriye ekler/çıkarır

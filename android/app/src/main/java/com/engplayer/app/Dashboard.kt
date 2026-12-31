@@ -600,8 +600,16 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
     }
     // favoriler listenin en üstünde ayrı gösterilir; "★ Favorilerim" seçilirse yalnız favoriler
     val favShown = remember(shown, favs) { shown.filter { "${it.kind}-${it.id}" in favs } }
-    val filtered = remember(shown, favShown, selected) {
-        if (selected == FAV_CAT) favShown else favShown + shown.filterNot { "${it.kind}-${it.id}" in favs }
+    // son izlenen film/diziler (en yeni başta, en fazla 30)
+    val recentShown = remember(items, pf, selected) { Prefs.history(ctx).filter { it.kind == kind }.let { h ->
+        h.mapNotNull { x -> items.firstOrNull { it.id == x.id } ?: x }.distinctBy { it.id }
+            .filter { pf.isBlank() || Panels.ownerKey(it) == pf }.take(30) } }
+    val filtered = remember(shown, favShown, selected, recentShown) {
+        when (selected) {
+            FAV_CAT -> favShown
+            RECENT_CAT -> recentShown
+            else -> favShown + shown.filterNot { "${it.kind}-${it.id}" in favs }
+        }
     }
     val title = if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER"
     val catW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
@@ -610,6 +618,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
             LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item { CatRow("★ Favorilerim (${favShown.size})", FAV_CAT, selected, { selected = FAV_CAT }, first) }
+                item { CatRow("⟲ Son İzlenenler (${recentShown.size})", RECENT_CAT, selected, { selected = RECENT_CAT }) }
                 item { CatRow("Tümü", "", selected, { selected = "" }) }
                 items(categories, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }) }
             }
