@@ -350,6 +350,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
     val favShown = remember(shown, favIds) { shown.filter { "${it.kind}-${it.id}" in favIds } }
     val ordered = remember(shown, favShown, sel) { if (sel == FAV_CAT) favShown else favShown + shown.filterNot { "${it.kind}-${it.id}" in favIds } }
     val filtered = remember(ordered, q) { if (q.isBlank()) ordered else ordered.filter { it.name.contains(q, true) } }
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 600
     fun openItem(it: StreamItem) { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(170.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
