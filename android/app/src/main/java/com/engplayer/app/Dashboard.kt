@@ -601,9 +601,11 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
         loading = true; error = ""
         runCatching {
             coroutineScope {
-                val c = async { Repo.categories(p, kind) }
-                val a = async { kindItems(p, kind, ctx) }
-                categories = applyCatPrefs(ctx, kind, c.await()); items = a.await()
+                // birleştir AÇIK: tüm panellerin film/dizileri (panel etiketli); KAPALI: yalnız aktif panel
+                val allP = Prefs.allPanels(ctx)
+                val c = async { if (allP) Panels.categories(ctx, p, kind) else Repo.categories(p, kind) }
+                val a = async { if (allP) Panels.rawItems(ctx, p, kind) else kindItems(p, kind, ctx) }
+                categories = if (allP) c.await() else applyCatPrefs(ctx, kind, c.await()); items = a.await()
             }
         }.onFailure { error = Panels.shortName(p) + " paneli: " + (it.message ?: "İçerik yüklenemedi") }
         loading = false
