@@ -574,15 +574,19 @@ fun PlayerScreen(
                     android.widget.Toast.makeText(ctx, "Bu kategoride $n numaralı kanal yok (${list.size} kanal)", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
-            // kategori değişince odak ilk kanal yerine 2. kanala sabitlenir (basılınca oynar)
-            // son izlenenler / favoriler listesinde odak ilk kanalda başlar
-            val focusIdx = remember(pcat, list) { if (list.size > 1 && pcat != RECENT_CAT && pcat != FAV_CAT) 1 else 0 }
+            // Kanal listesi ilk açıldığında o anda oynayan kanal seçili kalsın.
+            // Kullanıcı kategori seçerse (favori/son izlenen değil) listenin 2. kanalına odaklan.
+            var categoryPicked by remember { mutableStateOf(false) }
+            val currentInList = remember(list, curId) { list.indexOfFirst { it.id == curId } }
+            val focusIdx = remember(pcat, list, curId, categoryPicked, pf) {
+                if (categoryPicked && list.size > 1 && pcat != RECENT_CAT && pcat != FAV_CAT) 1
+                else currentInList.takeIf { it >= 0 } ?: 0
+            }
             var lastFocusI by remember(pcat) { mutableIntStateOf(-1) }
-            LaunchedEffect(list.size) { focusIdx.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
-            LaunchedEffect(pcat) {
+            LaunchedEffect(list.size, focusIdx) { if (list.isNotEmpty()) runCatching { state.scrollToItem(focusIdx.coerceIn(0, list.lastIndex)) } }
+            LaunchedEffect(pcat, pf, focusIdx) {
                 delay(120)
-                // kategori seçilince odak 2. kanalda başlar; kanal yalnız OK ile değişir; ◄ ile kategorilere geçilir
-                runCatching { state.scrollToItem(focusIdx) }
+                runCatching { state.scrollToItem(focusIdx.coerceIn(0, (list.size - 1).coerceAtLeast(0))) }
                 runCatching { chReq.requestFocus() }
             }
             val curCh = ui.channels.getOrNull(ui.curIndex)
@@ -616,11 +620,11 @@ fun PlayerScreen(
                     val cCnt = remember(base) { base.groupingBy { it.categoryId }.eachCount() }
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
-                        item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
-                        item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { pcat = "" } }
+                        item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { categoryPicked = false; pcat = FAV_CAT } }
+                        item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { categoryPicked = false; pcat = RECENT_CAT } }
+                        item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { categoryPicked = false; pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
-                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[c.id] ?: 0})", pcat == c.id) { pcat = c.id } }
+                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[c.id] ?: 0})", pcat == c.id) { categoryPicked = true; pcat = c.id } }
                     }
                 }
                 Column(Modifier.width(if (BuildConfig.PHONE) 282.dp else 400.dp)) {
