@@ -1,5 +1,6 @@
 package com.engplayer.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Context
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -53,7 +54,7 @@ import androidx.lifecycle.LifecycleEventObserver
 fun PhoneRoot(branding: Branding, activation: Activation, onSwitch: (Activation) -> Unit,
               onLogout: () -> Unit, onAddAccount: () -> Unit) {
     val ctx = LocalContext.current
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var startKind by remember { mutableStateOf(StreamKind.LIVE) }
     val p = remember(activation) { Session.playlist ?: Panels.playlistsOf(ctx).firstOrNull() }
     var upd by remember { mutableStateOf<Update.Info?>(null) }
@@ -169,7 +170,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 640
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(160.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
-            PanelChipsPhone(pf) { k -> pf = k; selCat = ""; if (k.isNotBlank()) onPanel(k) }
+            if (Prefs.allPanels(ctx)) PanelChipsPhone(pf) { k -> pf = k; selCat = "" }
             val favCount = remember(all, favIds) { all.count(isFav) }
             val entries = buildList<Triple<String, String, Int>> {
                 add(Triple(FAV_CAT, "★ Favorilerim", favCount))
@@ -375,7 +376,8 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
         Column(Modifier.width(170.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
             Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 19.sp, fontWeight = FontWeight.Black,
                 color = Cyan, modifier = Modifier.padding(vertical = 8.dp))
-            PanelChipsPhone(pf) { k -> pf = k; sel = ""; if (k.isNotBlank()) onPanel(k) }
+            // telefon: panel seçimi yalnızca filtre (birleştir kapalıysa chip gösterilmez)
+            if (Prefs.allPanels(ctx)) PanelChipsPhone(pf) { k -> pf = k; sel = "" }
             val entries = buildList<Triple<String, String, Int>> {
                 add(Triple(FAV_CAT, "★ Favorilerim", base.count { "${it.kind}-${it.id}" in favIds }))
                 add(Triple("", "Tümü", base.size))
