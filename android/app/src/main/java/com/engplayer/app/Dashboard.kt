@@ -641,7 +641,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 item { CatRow("★ Favorilerim (${favShown.size})", FAV_CAT, selected, { selected = FAV_CAT }, first) }
                 item { CatRow("⟲ Son İzlenenler (${recentShown.size})", RECENT_CAT, selected, { selected = RECENT_CAT }) }
                 item { CatRow("Tümü", "", selected, { selected = "" }, null, shown.size) }
-                items(categories, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }, null, shown.count { it.categoryId == c.id }) }
+                val catsShown = if (pf.isBlank()) categories else categories.filter { Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf } }
+                items(catsShown, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }, null, shown.count { it.categoryId == c.id }) }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -681,18 +682,16 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                         PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item }, posterHeight = ph2)
                         val pn0 = Panels.ownerName(item)
                         val pk0 = Panels.ownerKey(item)
-                        if (pn0.isNotBlank()) Text("● " + pn0, color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                         if (i < favShown.size && selected != FAV_CAT)
                             Text("★ Favoriler", color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
-                        if (pk0.isNotBlank() && pn0.isNotBlank() && pk0 != Panels.key(p))
-                            FocusCard({ pf = pk0; selected = ""; Panels.activationFor(ctx, pk0)?.let { a0 ->
-                                            Prefs.setLivePanel(ctx, pk0); Prefs.setBootKey(ctx, Panels.accountKey(a0)) } },
+                        // panel adı: her zaman afişin üstünde mavi rozet; başka panel ise tıklayınca o panele geçer
+                        if (pk0.isNotBlank() && pn0.isNotBlank())
+                            FocusCard({ if (pk0 != Panels.key(p)) { pf = pk0; selected = ""; Panels.activationFor(ctx, pk0)?.let { a0 ->
+                                            Prefs.setLivePanel(ctx, pk0); Prefs.setBootKey(ctx, Panels.accountKey(a0)) } } },
                                 Modifier.align(Alignment.TopEnd).padding(6.dp), null, RoundedCornerShape(6.dp)) {
-                                Text("➜ " + pn0, color = UiTheme.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
+                                Text((if (pk0 != Panels.key(p)) "➜ " else "") + pn0, color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 4.dp))
                             }
                     }
                 }
@@ -780,7 +779,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                                 Text(when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
                                     color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 if (pnS.isNotBlank()) Text("● " + pnS, color = UiTheme.onAccent, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                                    modifier = Modifier.padding(start = 10.dp).background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+                                    modifier = Modifier.padding(start = 10.dp).background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                             }
                         }
                     }
@@ -924,7 +923,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                                 Text(title0, color = if (isCur) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (a.panel.isNotBlank()) Text("Panel: ${a.panel}", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                                    modifier = Modifier.background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+                                    modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                                 Text("Kullanıcı: ${a.username.ifBlank { "-" }}  ·  Bitiş: ${formatExpiry(a.expires)}",
                                     color = Gray2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -1017,7 +1016,7 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     Column(Modifier.weight(1f)) {
                         Text(movie.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Text("● " + Panels.shortName(p), color = UiTheme.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                            modifier = Modifier.background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+                            modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                         val sub = listOf(info["releasedate"], info["genre"], info["duration"]).filter { !it.isNullOrBlank() }
                         if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 4.dp))
@@ -1099,7 +1098,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                     Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(12.dp))
                     Text("● " + Panels.shortName(p), color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                        modifier = Modifier.background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+                        modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
