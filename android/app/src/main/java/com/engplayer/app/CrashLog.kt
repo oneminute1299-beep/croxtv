@@ -13,15 +13,6 @@ class CroxtvApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
-        runCatching {
-            val t = CrashLog.take(this) ?: return@runCatching
-            CrashLog.save(this, t)
-            val l = t.lines()
-            val i = l.indexOfFirst { it.contains("Exception") || it.contains("Error") }
-            val first = if (i >= 0) l[i] + " " + l.getOrNull(i + 1).orEmpty().trim() else l.take(2).joinToString(" ")
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(this, "Çökme: " + first, android.widget.Toast.LENGTH_LONG).show() }
-        }
     }
 }
 
@@ -39,6 +30,5 @@ object CrashLog {
             prev?.uncaughtException(t, e)
         }
     }
-    fun save(c: Context, text: String) { runCatching { f(c).writeText(text) } }
     fun take(c: Context): String? = runCatching { f(c).takeIf { it.exists() }?.readText()?.also { f(c).delete() } }.getOrNull()
 }

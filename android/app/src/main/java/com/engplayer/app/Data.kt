@@ -246,7 +246,7 @@ object Prefs {
     fun setSubProvider(ctx: Context, v: String) = p(ctx).edit().putString("sub_provider", v).apply()
     fun subApiKey(ctx: Context): String = p(ctx).getString("sub_key", "") ?: ""
     fun setSubApiKey(ctx: Context, v: String) = p(ctx).edit().putString("sub_key", v.trim()).apply()
-    fun allPanels(ctx: Context): Boolean = p(ctx).getBoolean("all_panels", false)
+    fun allPanels(ctx: Context): Boolean = p(ctx).getBoolean("all_panels", true)
     /** Canlıda son seçilen panel (açılışta aynı panelde kalır). */
     fun livePanel(ctx: Context): String = p(ctx).getString("livePanel", "") ?: ""
     fun setLivePanel(ctx: Context, k: String) = p(ctx).edit().putString("livePanel", k).apply()
@@ -261,8 +261,7 @@ object Prefs {
             runCatching { StreamItem(o.getLong("id"), o.optString("name"), o.optString("icon"), o.optString("categoryId"),
                 o.optString("ext"), StreamKind.valueOf(o.optString("kind", "LIVE")), url = o.optString("url")) }.getOrNull() } }
     }.getOrDefault(emptyList())
-    fun toggleFavItem(ctx: Context, item0: StreamItem) {
-        val item = withPanel(item0)
+    fun toggleFavItem(ctx: Context, item: StreamItem) {
         val key = "${item.kind.name}-${item.id}"
         val ids = favIds(ctx)
         setFavIds(ctx, if (key in ids) ids - key else ids + key)
@@ -371,44 +370,6 @@ object Prefs {
         }
     }
 
-    /** "Ana panel": ilk açılışta hiçbir seçim yoksa bundan başlanır. */
-    fun homeAccount(ctx: Context): String = p(ctx).getString("home_account", "") ?: ""
-    fun setHomeAccount(ctx: Context, k: String) = p(ctx).edit().putString("home_account", k).apply()
-    /** Hesabın benzersiz imzası (anahtar hesaplamasından bağımsız). */
-    fun sig(a: Activation) = listOf(a.type, a.username, a.server, a.url).joinToString("|") { it.trim().trimEnd('/').lowercase() }
-    fun homeSig(ctx: Context): String = p(ctx).getString("home_sig", "") ?: ""
-    fun setHomeSig(ctx: Context, s: String) = p(ctx).edit().putString("home_sig", s).apply()
-    fun lastSig(ctx: Context): String = p(ctx).getString("last_sig", "") ?: ""
-    fun setLastSig(ctx: Context, s: String) = p(ctx).edit().putString("last_sig", s).apply()
-    /** İmzayla hesabı bul; imza değişmişse kullanıcı adıyla. */
-    fun findAct(ctx: Context, s: String): Activation? = if (s.isBlank()) null else runCatching {
-        val acts = accounts(ctx)
-        val u = s.split("|").getOrNull(1).orEmpty()
-        acts.firstOrNull { sig(it) == s } ?: acts.firstOrNull { u.isNotBlank() && it.username.trim().lowercase() == u }
-    }.getOrNull()
-    fun setFavItemsRaw(ctx: Context, l: List<StreamItem>) = runCatching {
-        val arr = JSONArray(); l.forEach { it -> arr.put(JSONObject().put("id", it.id).put("name", it.name).put("icon", it.icon)
-            .put("categoryId", it.categoryId).put("ext", it.ext).put("kind", it.kind.name).put("url", it.url)) }
-        p(ctx).edit().putString("fav_items", arr.toString()).apply()
-    }
-    fun setHistoryRaw(ctx: Context, l: List<StreamItem>) = runCatching {
-        p(ctx).edit().putString("history", l.joinToString("\n") {
-            "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }).apply()
-    }
-    fun moveAccount(ctx: Context, a: Activation, dir: Int) {
-        val l = accounts(ctx).toMutableList()
-        val i = l.indexOfFirst { it.server == a.server && it.username == a.username && it.type == a.type }
-        val j = i + dir
-        if (i < 0 || j < 0 || j >= l.size) return
-        val t = l[i]; l[i] = l[j]; l[j] = t
-        val arr = JSONArray(); l.forEach { arr.put(actJson(it)) }
-        p(ctx).edit().putString("accounts", arr.toString()).apply()
-    }
-    private fun withPanel(item: StreamItem): StreamItem {
-        if (item.categoryId.startsWith("PK|")) return item
-        val pl = Session.playlist ?: return item
-        return runCatching { item.copy(categoryId = "PK|" + Panels.key(pl) + "|" + item.categoryId) }.getOrDefault(item)
-    }
     fun lastPanel(ctx: Context): String = p(ctx).getString("lastPanel", "") ?: ""
     // --- izleme geçmişi (son izlenenler) ---
     fun history(ctx: Context): List<StreamItem> = (p(ctx).getString("history", "") ?: "").split("\n").filter { it.isNotBlank() }.mapNotNull {
@@ -416,8 +377,7 @@ object Prefs {
         if (f.size < 6) null else StreamItem(f[1].toLongOrNull() ?: 0L, f[2], f[4], f[3], "",
             runCatching { StreamKind.valueOf(f[0]) }.getOrDefault(StreamKind.MOVIE), url = f[5])
     }
-    fun addHistory(ctx: Context, item0: StreamItem, url: String) {
-        val item = withPanel(item0)
+    fun addHistory(ctx: Context, item: StreamItem, url: String) {
         val key = "${item.kind.name}|${item.id}"
         val list = listOf("${item.kind.name}|${item.id}|${item.name.replace('|', ' ')}|${item.categoryId}|${item.icon.replace('|', ' ')}|$url") +
             history(ctx).filter { "${it.kind.name}|${it.id}" != key }

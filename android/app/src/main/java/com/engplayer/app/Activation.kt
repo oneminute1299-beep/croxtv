@@ -184,7 +184,6 @@ fun activatePlaylist(ctx: Context, activation: Activation) {
     )
     Session.playlist = playlist
     Prefs.setActivation(ctx, activation)
-    runCatching { Prefs.setLastSig(ctx, Prefs.sig(activation)) }
     Prefs.savePlaylists(ctx, listOf(playlist))
     Prefs.setCurrentId(ctx, 1L)
     if (activation.panel.isNotBlank()) Prefs.setLastPanel(ctx, activation.panel)

@@ -48,8 +48,6 @@ object DiskCache {
 object Panels {
     private const val TAG = "PK|"
     @Volatile var map: Map<String, Playlist> = emptyMap()
-    /** panel anahtarı → bu listeyi üreten hesap (geçişte kesin eşleşme için) */
-    @Volatile var srcMap: Map<String, Activation> = emptyMap()
 
     fun key(p: Playlist): String =
         if (p.type == SourceType.M3U) "m|" + p.m3uUrl.hashCode().toString()
@@ -65,90 +63,9 @@ object Panels {
         else -> ""
     }
 
-    /** Anahtar boş/eskimiş olsa da en son anahtarın kullanıcı adıyla da arar. */
     fun activationFor(ctx: Context, k: String): Activation? =
-        if (k.isBlank()) null else runCatching {
-            val acts = Prefs.accounts(ctx)
-            acts.firstOrNull { it.status == "active" && accountKey(it) == k }
-                ?: acts.firstOrNull { accountKey(it) == k }
-                ?: k.substringAfterLast('|').takeIf { it.isNotBlank() }?.let { u -> acts.firstOrNull { it.username.equals(u, true) } }
-        }.getOrNull()
+        if (k.isBlank()) null else Prefs.accounts(ctx).firstOrNull { it.status == "active" && accountKey(it) == k }
 
-    /** Bir oynatma listesinin (panel) hangi kayıtlı hesaba ait olduğu. */
-    fun activationForPlaylist(ctx: Context, pl: Playlist): Activation? = runCatching {
-        val k0 = key(pl)
-        srcMap[k0]?.let { s0 -> Prefs.accounts(ctx).firstOrNull { sig(it) == sig(s0) }?.let { return@runCatching it } }
-        val acts = Prefs.accounts(ctx)
-        acts.firstOrNull { runCatching { playlistOf(it) == pl }.getOrDefault(false) }?.let { return@runCatching it }
-        val k = key(pl)
-        acts.firstOrNull { accountKey(it) == k }
-            ?: acts.firstOrNull { pl.username.isNotBlank() && it.username.equals(pl.username, true) }
-            ?: acts.firstOrNull { it.name.equals(shortName(pl), true) }
-    }.getOrNull()
-
-    /** URL'nin host'u bu panelin sunucusuna ait mi? */
-    private fun hostOf(u: String): String? = runCatching {
-        val s = if (u.contains("://")) u else "http://" + u
-        java.net.URI(s).host?.lowercase()
-    }.getOrNull()
-
-    /** Etiketsiz (eski) kaydın panelini bul: URL host'u → id araması. Bulunamazsa null. */
-    suspend fun ownerOf(ctx: Context, item: StreamItem): Playlist? = withContext(Dispatchers.IO) {
-        if (ownerKey(item).isNotBlank()) return@withContext null
-        val pls = playlistsOf(ctx)
-        if (pls.isEmpty()) return@withContext null
-        val h = hostOf(item.url)
-        if (h != null) pls.firstOrNull { p ->
-            val ph = hostOf(p.server).takeIf { !it.isNullOrBlank() } ?: hostOf(p.m3uUrl)
-            ph == h
-        }?.let { return@withContext it }
-        val cur = Session.playlist?.let { key(it) }
-        val order = pls.sortedByDescending { key(it) == cur }
-        for (p in order) {
-            val l = runCatching { rawItems(ctx, p, item.kind) }.getOrNull().orEmpty()
-            if (l.any { it.id == item.id }) return@withContext p
-        }
-        null
-    }
-
-    fun tagged(k: String, item: StreamItem) = if (k.isBlank()) item else item.copy(categoryId = TAG + k + "|" + untag(item.categoryId))
-
-    /** Eski favoriler / son izlenenlere panel bilgisini bir kez yazar. */
-    fun migrateTags(ctx: Context) = runCatching {
-        val sp = ctx.getSharedPreferences("pk_tag_mig", 0)
-        if (sp.getBoolean("done", false)) return@runCatching
-        val pls = playlistsOf(ctx)
-        if (pls.isEmpty()) return@runCatching
-        val curKey = Session.playlist?.let { key(it) } ?: ""
-        val favs = Prefs.favItems(ctx)
-        val hist = Prefs.history(ctx)
-        if ((favs + hist).none { ownerKey(it).isBlank() }) { sp.edit().putBoolean("done", true).apply(); return@runCatching }
-        kotlinx.coroutines.runBlocking {
-            val nf = favs.map { if (ownerKey(it).isBlank()) ownerOf(ctx, it)?.let { p -> tagged(key(p), it) } ?: it else it }
-            val nh = hist.map { if (ownerKey(it).isBlank()) ownerOf(ctx, it)?.let { p -> tagged(key(p), it) } ?: it else it }
-            if (nf.any { ownerKey(it).isNotBlank() }) Prefs.setFavItemsRaw(ctx, nf)
-            if (nh.any { ownerKey(it).isNotBlank() }) Prefs.setHistoryRaw(ctx, nh)
-            if ((nf + nh).all { ownerKey(it).isNotBlank() }) sp.edit().putBoolean("done", true).apply()
-            Unit
-        }
-        Unit
-    }.getOrNull()
-
-    fun playlistOf(a: Activation): Playlist {
-        val type = if (a.type.equals("xtream", true)) SourceType.XTREAM else SourceType.M3U
-        return Playlist(1L, a.name, type, a.server, a.username, a.password, m3uUrl = a.url)
-    }
-    /** Öğenin paneli; haritada yoksa hesaptan üretilir. */
-    fun resolveAny(ctx: Context, item: StreamItem, fallback: Playlist): Playlist {
-        val k = ownerKey(item)
-        if (k.isBlank()) return fallback
-        map[k]?.let { return it }
-        return activationFor(ctx, k)?.let { runCatching { playlistOf(it) }.getOrNull() } ?: fallback
-    }
-
-    /** Gösterimde kullanılacak panel adı: kayıtta yoksa mevcut panel. */
-    fun ownerNameOr(item: StreamItem, fallback: Playlist?): String =
-        ownerName(item).ifBlank { fallback?.let { shortName(it) } ?: "" }
     fun shortName(p: Playlist): String {
         val n = p.name.trim()
         if (n.isNotBlank()) return n
@@ -159,7 +76,6 @@ object Panels {
     /** Cihazdaki aktif hesapları oynatılabilir listelere çevirir. */
     fun playlistsOf(ctx: Context): List<Playlist> {
         val out = mutableListOf<Playlist>()
-        val acc = HashMap<String, Activation>()
         Prefs.accounts(ctx).filter { it.status == "active" }.forEachIndexed { i, a ->
             val p = when {
                 a.type == "xtream" && a.server.isNotBlank() && a.username.isNotBlank() ->
@@ -169,10 +85,9 @@ object Panels {
                 a.url.isNotBlank() -> Playlist(i + 100L, a.name.ifBlank { "Liste ${i + 1}" }, SourceType.M3U, m3uUrl = a.url)
                 else -> null
             }
-            if (p != null) { out.add(p); acc[key(p)] = a }
+            if (p != null) out.add(p)
         }
         map = out.associateBy { key(it) }
-        srcMap = acc
         return out
     }
 
@@ -273,7 +188,5 @@ object Panels {
         if (all.isNotEmpty()) { LiveCache.save(); DiskCache.saveItems(ctx, "PK:items:LIVE", all); DiskCache.saveCats(ctx, "PK:cats:LIVE", cats) }
     }
 
-    private fun sig(a: Activation) = Prefs.sig(a)
-
-    fun reset() { map = emptyMap(); srcMap = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") }.forEach { Cache.data.remove(it) } }
+    fun reset() { map = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") }.forEach { Cache.data.remove(it) } }
 }
