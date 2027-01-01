@@ -607,7 +607,9 @@ fun PlayerScreen(
                             item { Box(Modifier.width(150.dp)) { SmallCard("Tümü", pf.isBlank()) { pf = "" } } }
                             val pls = Panels.map.values.toList()
                             items(count = pls.size) { idx -> val pl = pls[idx]; val k = Panels.key(pl)
-                                Box(Modifier.width(170.dp)) { SmallCard(Panels.shortName(pl), pf == k) { pf = k } } }
+                                Box(Modifier.width(if (BuildConfig.PHONE) 130.dp else 220.dp)) {
+                                    SmallCard(Panels.shortName(pl), pf == k) { pf = k }
+                                } }
                         }
                     }
                     val cCnt = remember(base) { base.groupingBy { it.categoryId }.eachCount() }
@@ -617,7 +619,7 @@ fun PlayerScreen(
                         item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
                         item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
-                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[Panels.untag(c.id)] ?: 0})", pcat == c.id) { pcat = c.id } }
+                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[c.id] ?: 0})", pcat == c.id) { pcat = c.id } }
                     }
                 }
                 Column(Modifier.width(if (BuildConfig.PHONE) 282.dp else 400.dp)) {

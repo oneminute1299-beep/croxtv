@@ -48,10 +48,11 @@ fun FocusCard(
     shape: RoundedCornerShape = RoundedCornerShape(12.dp), onFocused: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val kbd = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val m = Modifier.clip(shape)
         .background(if (focused) if (UiTheme.light) Cyan.copy(alpha = .25f) else Cyan.copy(alpha = .22f) else if (UiTheme.light) Color(0xFFF7F9FB) else PanelBg)
         .border(2.dp, if (focused) Cyan else Color.Transparent, shape)
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused?.invoke() }
+        .onFocusChanged { focused = it.isFocused; if (it.isFocused) { onFocused?.invoke(); runCatching { kbd?.hide() } } }
         .clickable(onClick = onClick)
     Column(modifier = if (requester == null) modifier.then(m) else modifier.focusRequester(requester).then(m), content = content)
 }

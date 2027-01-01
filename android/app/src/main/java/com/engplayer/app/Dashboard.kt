@@ -407,7 +407,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     Text("Kategoriler", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { CatRow("Tüm Kanallar", "", selCat, { selCat = "" }, null, baseP.size) }
-                        items(LiveCache.cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }, null, cnt[Panels.untag(c.id)] ?: 0) }
+                        items(LiveCache.cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }, null, cnt[c.id] ?: 0) }
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -779,7 +779,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                                 val pnS = Panels.ownerName(item)
                                 Text(when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
                                     color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                if (pnS.isNotBlank()) Text("● " + pnS, color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                if (pnS.isNotBlank()) Text("● " + pnS, color = UiTheme.onAccent, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1,
                                     modifier = Modifier.padding(start = 10.dp).background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                             }
                         }
@@ -923,6 +923,8 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                             Column(Modifier.weight(1f)) {
                                 Text(title0, color = if (isCur) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (a.panel.isNotBlank()) Text("Panel: ${a.panel}", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                    modifier = Modifier.background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
                                 Text("Kullanıcı: ${a.username.ifBlank { "-" }}  ·  Bitiş: ${formatExpiry(a.expires)}",
                                     color = Gray2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
