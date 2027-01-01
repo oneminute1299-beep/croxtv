@@ -27,6 +27,12 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // önceki açılış çöktüyse hata metnini göster (teşhis için)
+        val prevCrash = CrashLog.take(this)
+        if (!prevCrash.isNullOrBlank()) runCatching {
+            android.app.AlertDialog.Builder(this).setTitle("Önceki açılışta hata").setMessage(prevCrash)
+                .setPositiveButton("Kapat", null).show()
+        }
         if (BuildConfig.PHONE) runCatching { requestedOrientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE.let { android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE } }
         if (!BuildConfig.PHONE) WindowCompat.setDecorFitsSystemWindows(window, false)
         if (!BuildConfig.PHONE) WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -35,7 +41,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             EngTheme {
-                var activation by remember { mutableStateOf(run {
+                var activation by remember { mutableStateOf(runCatching {
                     val cur = Prefs.activation(this@MainActivity)
                         ?: Prefs.accounts(this@MainActivity).firstOrNull { it.status == "active" }
                             ?.also { activatePlaylist(this@MainActivity, it) }
@@ -45,7 +51,7 @@ class MainActivity : ComponentActivity() {
                     if (cur != null && a2 != null && cur.status == "active" && Panels.accountKey(cur) != Panels.accountKey(a2)) {
                         activatePlaylist(this@MainActivity, a2); a2
                     } else cur
-                }) }
+                }.getOrNull()) }
                 var branding by remember { mutableStateOf(Branding()) }
                 LaunchedEffect(Unit) { branding = BrandingLoader.load(this@MainActivity) }
                 LaunchedEffect(activation) {

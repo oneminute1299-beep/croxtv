@@ -30,5 +30,6 @@ object CrashLog {
             prev?.uncaughtException(t, e)
         }
     }
+    fun save(c: Context, text: String) { runCatching { f(c).writeText(text) } }
     fun take(c: Context): String? = runCatching { f(c).takeIf { it.exists() }?.readText()?.also { f(c).delete() } }.getOrNull()
 }

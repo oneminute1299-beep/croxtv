@@ -319,8 +319,8 @@ private fun HomeRows(p: Playlist, onSwitch: (Activation) -> Unit, onOpenChannels
     var moviePanel by remember { mutableStateOf<Playlist?>(null) }
     var selS by remember { mutableStateOf<StreamItem?>(null) }
     val openItem = PanelSwitchGate(onSwitch)
-    LaunchedEffect(Unit) { PendingOpen.item?.let { it2 -> PendingOpen.item = null
-        if (it2.kind == StreamKind.SERIES) selS = it2 else selM = it2 } }
+    LaunchedEffect(Unit) { runCatching { PendingOpen.item?.let { it2 -> PendingOpen.item = null
+        if (it2.kind == StreamKind.SERIES) selS = it2 else selM = it2 } } }
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -632,8 +632,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     var series by remember { mutableStateOf<StreamItem?>(null) }
     val openItem = PanelSwitchGate(onSwitch)
     var moviePanel by remember { mutableStateOf<Playlist?>(null) }
-    LaunchedEffect(Unit) { PendingOpen.item?.let { it2 -> PendingOpen.item = null
-        if (it2.kind == StreamKind.SERIES) series = it2 else movie = it2 } }
+    LaunchedEffect(Unit) { runCatching { PendingOpen.item?.let { it2 -> PendingOpen.item = null
+        if (it2.kind == StreamKind.SERIES) series = it2 else movie = it2 } } }
     val first = remember { FocusRequester() }
     LaunchedEffect(kind, retry) {
         loading = true; error = ""
@@ -1190,8 +1190,8 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
     var sel by remember { mutableStateOf<StreamItem?>(null) }
     val openItem = PanelSwitchGate(onSwitch)
     fun open2(item: StreamItem, pp: Playlist) { if (item.kind == StreamKind.LIVE) playItem(ctx, pp, item) else sel = item }
-    LaunchedEffect(Unit) { PendingOpen.item?.let { it2 -> PendingOpen.item = null
-        if (it2.kind == StreamKind.LIVE) playItem(ctx, Panels.resolve(it2, p), it2) else sel = it2 } }
+    LaunchedEffect(Unit) { runCatching { PendingOpen.item?.let { it2 -> PendingOpen.item = null
+        if (it2.kind == StreamKind.LIVE) playItem(ctx, Panels.resolve(it2, p), it2) else sel = it2 } } }
     val first = remember { FocusRequester() }
     var favs by remember { mutableStateOf(Prefs.favItems(ctx)) }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -1436,6 +1436,14 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             }
             Spacer(Modifier.height(14.dp))
             Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Gray2, fontSize = 13.sp)
+            var crashV by remember { mutableIntStateOf(0) }
+            val crash = remember(crashV) { CrashLog.take(ctx) ?: "" }
+            if (crash.isNotBlank()) {
+                Spacer(Modifier.height(14.dp))
+                Text("SON HATA (rapor için):", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(crash, color = Gray2, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState()))
+                ActionButton("Kapat", { crashV++ }, Modifier.fillMaxWidth())
+            }
         }
         if (showCats && BuildConfig.PHONE) {
             val dm = LocalContext.current.resources.displayMetrics
