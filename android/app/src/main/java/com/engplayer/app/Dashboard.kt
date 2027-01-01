@@ -174,7 +174,11 @@ internal fun TopPanelChips(curKey: String, onSwitch: (Activation) -> Unit) {
         Text("Panel:", color = Gray2, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterVertically))
         pls.forEach { pl ->
             val k = Panels.key(pl)
-            if (k != curKey) ActionButton(Panels.shortName(pl), { runCatching { Panels.activationFor(ctx, k) }.getOrNull()?.let { onSwitch(it) } })
+            if (k != curKey) ActionButton(Panels.shortName(pl), {
+                val a = Panels.activationForPlaylist(ctx, pl)
+                if (a != null) { android.widget.Toast.makeText(ctx, "Panel: " + Panels.shortName(pl), android.widget.Toast.LENGTH_SHORT).show(); runCatching { onSwitch(a) } }
+                else android.widget.Toast.makeText(ctx, "Bu panelin hesabı bulunamadı (Hesaplarım)", android.widget.Toast.LENGTH_SHORT).show()
+            })
         }
     }
 }
@@ -186,6 +190,9 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     // panel değişince (geç ve aç) bekleyen film/dizi burada açılır
     var pendingOpen by remember { mutableStateOf<StreamItem?>(null) }
     LaunchedEffect(activation) { runCatching { PendingOpen.item?.let { PendingOpen.item = null; pendingOpen = it } } }
+    // eski favori / son izlenenlere eksik panel bilgisi bir kez yazılır, sonra ekranlar yenilenir
+    var tagVer by remember { mutableIntStateOf(0) }
+    LaunchedEffect(playlist) { if (playlist != null) withContext(Dispatchers.IO) { runCatching { Panels.migrateTags(ctx) } }; tagVer++ }
     var nav by remember { mutableStateOf(NavItem.LIVE) }
     var exit by remember { mutableStateOf(false) }
     var settingsKey by remember { mutableIntStateOf(0) }
@@ -297,7 +304,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 Text(clockText(), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
                 Text(dateText(), color = Gray2, fontSize = 16.sp)
             }
-            key(playlist) { when (nav) {
+            key(playlist, tagVer) { when (nav) {
                 NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { showChannels = true }, onSwitch)
                 NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE, onSwitch) { nav = NavItem.LIVE }
                 NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES, onSwitch) { nav = NavItem.LIVE }
@@ -408,7 +415,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     var selCat by remember { mutableStateOf("") }
     val ctx = LocalContext.current
     // son seçilen panel hatırlanır; geçersizse (hesap silindi) tümü
-    var pf by remember { mutableStateOf(Prefs.livePanel(ctx).takeIf { Panels.map.containsKey(it) } ?: "") }
+    var pf by remember { mutableStateOf(Prefs.livePanel(ctx)) }
     LaunchedEffect(pf) { Prefs.setLivePanel(ctx, pf) }
     var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
     var diskDone by remember { mutableStateOf(LiveCache.all.isNotEmpty()) }
@@ -474,7 +481,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    PanelChips(pf, { k -> pf = k; selCat = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { onPanelSwitch(it) } })
+                    PanelChips(pf, { k -> pf = k; selCat = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.map[k]?.let { pl -> Panels.activationForPlaylist(ctx, pl) }?.let { onPanelSwitch(it) } })
                     Text("Kanallar (${filtered.size})  ·  OK: ön izle  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
@@ -651,7 +658,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
     // panel seçimi canlı ile ortak: açılışta aynı panel
-    var pf by remember { mutableStateOf(Prefs.livePanel(ctx).takeIf { Panels.map.containsKey(it) } ?: "") }
+    var pf by remember { mutableStateOf(Prefs.livePanel(ctx)) }
     LaunchedEffect(pf) { Prefs.setLivePanel(ctx, pf) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -677,8 +684,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     }
     // favoriler listenin en üstünde ayrı gösterilir; "★ Favorilerim" seçilirse yalnız favoriler
     // favoriler: kayıtlı favori listesinden (afiş/URL korunur); başka panelden eklenmiş favori de görünür ve o panelden açılır
-    val favShown = remember(shown, favs, items, pf) { Prefs.favItems(ctx).filter { f -> f.kind == kind &&
-            Panels.ownerKey(f).let { k -> pf.isBlank() || k.isBlank() || k == pf } }
+    // panel seçili olsa da favoriler ve son izlenenler TÜM panellerden görünür (afişte panel adı yazar)
+    val favShown = remember(shown, favs, items, pf) { Prefs.favItems(ctx).filter { f -> f.kind == kind }
         // eşleştirme YALNIZ aynı paneldeki öğeyle (başka panelde aynı numaralı içerik olabilir → yanlış dizi açılırdı)
         .map { f -> val fk = Panels.ownerKey(f)
             items.firstOrNull { it.id == f.id && it.kind == f.kind && Panels.ownerKey(it).let { k -> fk.isBlank() || k == fk } }
@@ -688,7 +695,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     val recentShown = remember(items, pf, selected) { Prefs.history(ctx).filter { it.kind == kind }.let { h ->
         h.mapNotNull { x -> val xk = Panels.ownerKey(x)
             items.firstOrNull { it.id == x.id && Panels.ownerKey(it).let { k -> xk.isBlank() || k == xk } } ?: x }.distinctBy { "${Panels.ownerKey(it)}-${it.id}" }
-            .filter { pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } }.take(30) } }
+            .take(30) } }
     val filtered = remember(shown, favShown, selected, recentShown) {
         when (selected) {
             FAV_CAT -> favShown
@@ -714,7 +721,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                     modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 8.dp))
                 ActionButton("← Geri", onBack)
             }
-            PanelChips(pf, { k -> pf = k; selected = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { onSwitch(it) } })
+            PanelChips(pf, { k -> pf = k; selected = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.map[k]?.let { pl -> Panels.activationForPlaylist(ctx, pl) }?.let { onSwitch(it) } })
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
             }
@@ -729,7 +736,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 itemsIndexed(filtered, key = { i, it -> "${it.id}-${it.url}-$i" }) { i, item ->
                     Box {
                         PosterCard(item, { pick(item) }, posterHeight = ph2)
-                        val pn = Panels.ownerName(item)
+                        val pn = Panels.ownerNameOr(item, p)
                         if (pn.isNotBlank()) Text("● " + pn, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(UiTheme.panelSoft, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -935,6 +942,10 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
+        var diag by remember { mutableStateOf(false) }
+        ActionButton("Panel kontrolü", { diag = true })
+        if (diag) PanelDiagDialog(current, onClose = { diag = false })
         Spacer(Modifier.height(10.dp))
         Text("Kayıtlı hesaplar arasında geçiş yapın. Yeni hesap eklemek için Ayarlar → Çıkış → M3U / Xtream sekmesinden giriş yapın.",
             color = Gray2, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -954,7 +965,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
             accounts.forEachIndexed { i, a ->
                 val isCur = keyOf(a) == cur
                 val aKey = Panels.accountKey(a)
-                val isHome = aKey.isNotBlank() && aKey == homeK
+                val isHome = (aKey.isNotBlank() && aKey == homeK) || Prefs.homeSig(ctx).let { hs -> hs.isNotBlank() && hs == Prefs.sig(a) }
                 val panelName = a.panel.ifBlank { a.server.removePrefix("http://").removePrefix("https://").substringBefore(":").ifBlank { "M3U" } }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     FocusCard({ if (!isCur) onSwitch(a) }, Modifier.weight(1f), if (i == 0) first else null, RoundedCornerShape(10.dp)) {
@@ -973,7 +984,8 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                     }
                     if (i > 0) ActionButton("▲", { Prefs.moveAccount(ctx, a, -1); accounts = Prefs.accounts(ctx) })
                     if (i < accounts.size - 1) ActionButton("▼", { Prefs.moveAccount(ctx, a, 1); accounts = Prefs.accounts(ctx) })
-                    ActionButton(if (isHome) "★ Ana panel" else "Ana panel yap", { if (aKey.isNotBlank()) { Prefs.setHomeAccount(ctx, aKey); homeK = aKey } })
+                    ActionButton(if (isHome) "★ Ana panel" else "Ana panel yap", { if (aKey.isNotBlank()) { Prefs.setHomeAccount(ctx, aKey); Prefs.setHomeSig(ctx, Prefs.sig(a)); homeK = aKey
+                        android.widget.Toast.makeText(ctx, "Ana panel: " + panelName, android.widget.Toast.LENGTH_SHORT).show() } })
                     ActionButton("Düzenle", { edit = a to i })
                     if (!isCur) ActionButton("Sil", { Prefs.removeAccount(ctx, a); accounts = Prefs.accounts(ctx) })
                 }
@@ -986,6 +998,33 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
             Prefs.removeAccount(ctx, a0); Prefs.saveAccount(ctx, na); accounts = Prefs.accounts(ctx); Panels.reset()
             if (keyOf(a0) == cur) onSwitch(na)
         }, onDismiss = { edit = null })
+    }
+}
+
+/** Sorun giderme: hangi hesap hangi anahtarla kayıtlı, ana panel / son panel ne? (şifresiz) */
+@Composable
+private fun PanelDiagDialog(current: Activation, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val sp = Session.playlist
+    Dialog(onDismissRequest = onClose) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 760.dp)) {
+            Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Panel kontrolü", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cyan)
+                Text("Sürüm ${BuildConfig.VERSION_NAME}", color = Gray2, fontSize = 12.sp)
+                Text("Ana panel kaydı: " + Prefs.homeAccount(ctx).ifBlank { "(yok)" }, fontSize = 13.sp)
+                Text("Ana panel bulunan: " + (Panels.activationFor(ctx, Prefs.homeAccount(ctx))?.let { it.name.ifBlank { it.username } } ?: "(yok)"), fontSize = 13.sp)
+                Text("Son panel kaydı: " + Prefs.livePanel(ctx).ifBlank { "(yok)" }, fontSize = 13.sp)
+                Text("Şu anki liste: " + (sp?.let { Panels.shortName(it) + "  " + Panels.key(it) } ?: "(yok)"), fontSize = 13.sp, color = Cyan)
+                Spacer(Modifier.height(6.dp))
+                Prefs.accounts(ctx).forEachIndexed { i, a ->
+                    Text("${i + 1}. ${a.name.ifBlank { a.username }}  [${a.status}]", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("   tür: ${a.type}  sunucu: ${a.server.ifBlank { a.url.take(40) }}  kullanıcı: ${a.username}", fontSize = 12.sp, color = Gray2)
+                    Text("   anahtar: ${Panels.accountKey(a)}", fontSize = 12.sp, color = Gray2)
+                }
+                Spacer(Modifier.height(8.dp))
+                ActionButton("Kapat", onClose)
+            }
+        }
     }
 }
 
@@ -1256,7 +1295,7 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
                                 Column {
                                     Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
                                     Text((if (it.kind == StreamKind.LIVE) "Kanal" else if (it.kind == StreamKind.SERIES) "Dizi" else "Film") +
-                                        Panels.ownerName(it).let { pn -> if (pn.isBlank()) "" else " · $pn" }, color = Cyan, fontSize = 12.sp)
+                                        Panels.ownerNameOr(it, p).let { pn -> if (pn.isBlank()) "" else " · $pn" }, color = Cyan, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -1276,7 +1315,7 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-                                    Text("Kanal" + Panels.ownerName(ch).let { pn -> if (pn.isBlank()) "" else " · $pn" }, color = Cyan, fontSize = 12.sp)
+                                    Text("Kanal" + Panels.ownerNameOr(ch, p).let { pn -> if (pn.isBlank()) "" else " · $pn" }, color = Cyan, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -1292,7 +1331,7 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
                         Column(Modifier.width(150.dp)) {
                             Box {
                                 PosterCard(it, { pick(it) })
-                                val pn = Panels.ownerName(it)
+                                val pn = Panels.ownerNameOr(it, p)
                                 if (pn.isNotBlank()) Text("● " + pn, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                                     modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(UiTheme.panelSoft, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                             }

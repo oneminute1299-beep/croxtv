@@ -39,7 +39,9 @@ class MainActivity : ComponentActivity() {
                     val c0 = this@MainActivity
                     // kapanırken seçili panel → "ana panel" → kayıtlı hesap → ilk hesap (canlı, film, dizi hep bu panelden)
                     // ana panel tanımlıysa HER AÇILIŞTA o; yoksa son seçilen panel
-                    val a2: Activation? = Panels.activationFor(c0, Prefs.homeAccount(c0))
+                    val a2: Activation? = Prefs.findAct(c0, Prefs.homeSig(c0))       // ana panel
+                        ?: Prefs.findAct(c0, Prefs.lastSig(c0))                     // kapanırken seçili olan panel
+                        ?: Panels.activationFor(c0, Prefs.homeAccount(c0))
                         ?: Panels.activationFor(c0, Prefs.livePanel(c0))
                     if (a2 != null) { activatePlaylist(c0, a2); Prefs.setLivePanel(c0, Panels.accountKey(a2)) }
                     a2 ?: Prefs.activation(c0) ?: Prefs.accounts(c0).firstOrNull { it.status == "active" }

@@ -63,8 +63,72 @@ object Panels {
         else -> ""
     }
 
+    /** Anahtar boş/eskimiş olsa da en son anahtarın kullanıcı adıyla da arar. */
     fun activationFor(ctx: Context, k: String): Activation? =
-        if (k.isBlank()) null else runCatching { Prefs.accounts(ctx).firstOrNull { it.status == "active" && accountKey(it) == k } }.getOrNull()
+        if (k.isBlank()) null else runCatching {
+            val acts = Prefs.accounts(ctx)
+            acts.firstOrNull { it.status == "active" && accountKey(it) == k }
+                ?: acts.firstOrNull { accountKey(it) == k }
+                ?: k.substringAfterLast('|').takeIf { it.isNotBlank() }?.let { u -> acts.firstOrNull { it.username.equals(u, true) } }
+        }.getOrNull()
+
+    /** Bir oynatma listesinin (panel) hangi kayıtlı hesaba ait olduğu. */
+    fun activationForPlaylist(ctx: Context, pl: Playlist): Activation? = runCatching {
+        val acts = Prefs.accounts(ctx)
+        acts.firstOrNull { runCatching { playlistOf(it) == pl }.getOrDefault(false) }?.let { return@runCatching it }
+        val k = key(pl)
+        acts.firstOrNull { accountKey(it) == k }
+            ?: acts.firstOrNull { pl.username.isNotBlank() && it.username.equals(pl.username, true) }
+            ?: acts.firstOrNull { it.name.equals(shortName(pl), true) }
+    }.getOrNull()
+
+    /** URL'nin host'u bu panelin sunucusuna ait mi? */
+    private fun hostOf(u: String): String? = runCatching {
+        val s = if (u.contains("://")) u else "http://" + u
+        java.net.URI(s).host?.lowercase()
+    }.getOrNull()
+
+    /** Etiketsiz (eski) kaydın panelini bul: URL host'u → id araması. Bulunamazsa null. */
+    suspend fun ownerOf(ctx: Context, item: StreamItem): Playlist? = withContext(Dispatchers.IO) {
+        if (ownerKey(item).isNotBlank()) return@withContext null
+        val pls = playlistsOf(ctx)
+        if (pls.isEmpty()) return@withContext null
+        val h = hostOf(item.url)
+        if (h != null) pls.firstOrNull { p ->
+            val ph = hostOf(p.server).takeIf { !it.isNullOrBlank() } ?: hostOf(p.m3uUrl)
+            ph == h
+        }?.let { return@withContext it }
+        val cur = Session.playlist?.let { key(it) }
+        val order = pls.sortedByDescending { key(it) == cur }
+        for (p in order) {
+            val l = runCatching { rawItems(ctx, p, item.kind) }.getOrNull().orEmpty()
+            if (l.any { it.id == item.id }) return@withContext p
+        }
+        null
+    }
+
+    fun tagged(k: String, item: StreamItem) = if (k.isBlank()) item else item.copy(categoryId = TAG + k + "|" + untag(item.categoryId))
+
+    /** Eski favoriler / son izlenenlere panel bilgisini bir kez yazar. */
+    fun migrateTags(ctx: Context) = runCatching {
+        val sp = ctx.getSharedPreferences("pk_tag_mig", 0)
+        if (sp.getBoolean("done", false)) return@runCatching
+        val pls = playlistsOf(ctx)
+        if (pls.isEmpty()) return@runCatching
+        val curKey = Session.playlist?.let { key(it) } ?: ""
+        val favs = Prefs.favItems(ctx)
+        val hist = Prefs.history(ctx)
+        if ((favs + hist).none { ownerKey(it).isBlank() }) { sp.edit().putBoolean("done", true).apply(); return@runCatching }
+        kotlinx.coroutines.runBlocking {
+            val nf = favs.map { if (ownerKey(it).isBlank()) ownerOf(ctx, it)?.let { p -> tagged(key(p), it) } ?: it else it }
+            val nh = hist.map { if (ownerKey(it).isBlank()) ownerOf(ctx, it)?.let { p -> tagged(key(p), it) } ?: it else it }
+            if (nf.any { ownerKey(it).isNotBlank() }) Prefs.setFavItemsRaw(ctx, nf)
+            if (nh.any { ownerKey(it).isNotBlank() }) Prefs.setHistoryRaw(ctx, nh)
+            if ((nf + nh).all { ownerKey(it).isNotBlank() }) sp.edit().putBoolean("done", true).apply()
+            Unit
+        }
+        Unit
+    }.getOrNull()
 
     fun playlistOf(a: Activation): Playlist {
         val type = if (a.type.equals("xtream", true)) SourceType.XTREAM else SourceType.M3U
@@ -77,6 +141,10 @@ object Panels {
         map[k]?.let { return it }
         return activationFor(ctx, k)?.let { runCatching { playlistOf(it) }.getOrNull() } ?: fallback
     }
+
+    /** Gösterimde kullanılacak panel adı: kayıtta yoksa mevcut panel. */
+    fun ownerNameOr(item: StreamItem, fallback: Playlist?): String =
+        ownerName(item).ifBlank { fallback?.let { shortName(it) } ?: "" }
     fun shortName(p: Playlist): String {
         val n = p.name.trim()
         if (n.isNotBlank()) return n
