@@ -64,8 +64,19 @@ object Panels {
     }
 
     fun activationFor(ctx: Context, k: String): Activation? =
-        if (k.isBlank()) null else Prefs.accounts(ctx).firstOrNull { it.status == "active" && accountKey(it) == k }
+        if (k.isBlank()) null else runCatching { Prefs.accounts(ctx).firstOrNull { it.status == "active" && accountKey(it) == k } }.getOrNull()
 
+    fun playlistOf(a: Activation): Playlist {
+        val type = if (a.type.equals("xtream", true)) SourceType.XTREAM else SourceType.M3U
+        return Playlist(1L, a.name, type, a.server, a.username, a.password, m3uUrl = a.url)
+    }
+    /** Öğenin paneli; haritada yoksa hesaptan üretilir. */
+    fun resolveAny(ctx: Context, item: StreamItem, fallback: Playlist): Playlist {
+        val k = ownerKey(item)
+        if (k.isBlank()) return fallback
+        map[k]?.let { return it }
+        return activationFor(ctx, k)?.let { runCatching { playlistOf(it) }.getOrNull() } ?: fallback
+    }
     fun shortName(p: Playlist): String {
         val n = p.name.trim()
         if (n.isNotBlank()) return n

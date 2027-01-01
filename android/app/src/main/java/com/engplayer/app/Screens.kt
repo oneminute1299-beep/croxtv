@@ -638,3 +638,28 @@ internal fun ManualLogin(ctx: Context, onActive: () -> Unit, onAdded: (Activatio
         })
     }
 }
+
+/** Normalde kutucuk gibi durur; OK'ye basınca düzenlemeye girer, Bitti / Geri ile çıkar. */
+@Composable
+fun TapField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, password: Boolean = false,
+             requester: FocusRequester? = null) {
+    var editing by remember { mutableStateOf(false) }
+    val fr = remember { FocusRequester() }
+    if (!editing) {
+        FocusCard({ editing = true }, modifier.fillMaxWidth(), requester, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                androidx.compose.material3.Text(label, color = com.engplayer.app.Gray2, fontSize = 12.sp)
+                androidx.compose.material3.Text(value.ifBlank { "—" }, fontSize = 17.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                androidx.compose.material3.Text("OK: değiştir", color = com.engplayer.app.Cyan, fontSize = 11.sp)
+            }
+        }
+    } else {
+        androidx.activity.compose.BackHandler { editing = false }
+        androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { fr.requestFocus() } }
+        BrandedTextField(label, value, onChange, modifier = modifier.focusRequester(fr), password = password)
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            ActionButton("Bitti", { editing = false })
+        }
+    }
+}
