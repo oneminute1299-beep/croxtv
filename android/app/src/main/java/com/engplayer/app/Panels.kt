@@ -53,6 +53,19 @@ object Panels {
         if (p.type == SourceType.M3U) "m|" + p.m3uUrl.hashCode().toString()
         else "x|" + p.server.trim().trimEnd('/').lowercase() + "|" + p.username.lowercase()
 
+    /** Hesabın panel anahtarı (canlı panel hafızasıyla eşleşir). */
+    fun accountKey(a: Activation): String = when {
+        a.type.equals("xtream", true) && a.server.isNotBlank() && a.username.isNotBlank() ->
+            "x|" + a.server.trim().trimEnd('/').lowercase() + "|" + a.username.lowercase()
+        a.url.contains("get.php") -> UrlBuilder.xtreamFromLink(a.url)?.let { "x|" + it.first.trim().trimEnd('/').lowercase() + "|" + it.second.lowercase() }
+            ?: ("m|" + a.url.hashCode().toString())
+        a.url.isNotBlank() -> "m|" + a.url.hashCode().toString()
+        else -> ""
+    }
+
+    fun activationFor(ctx: Context, k: String): Activation? =
+        if (k.isBlank()) null else Prefs.accounts(ctx).firstOrNull { it.status == "active" && accountKey(it) == k }
+
     fun shortName(p: Playlist): String {
         val n = p.name.trim()
         if (n.isNotBlank()) return n

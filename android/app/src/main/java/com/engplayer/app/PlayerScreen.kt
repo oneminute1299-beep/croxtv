@@ -141,6 +141,13 @@ fun PlayerScreen(
     // -1 = kapalı, -2 = gömülü, >=0 = harici altyazı
     var subSel by remember { mutableIntStateOf(-1) }
     val subFiles = remember(subtitleUrls) { subtitleUrls.mapIndexed { i, (_, u) -> u to downloadSub(ctx, u, i) }.filter { it.second != null } }
+    // internetten bulunan Türkçe altyazılar (panelde altyazı yoksa)
+    val webSubs = remember { mutableStateListOf<Pair<String, java.io.File>>() }
+    val allSubs = remember(subFiles.toList(), webSubs.toList()) { subFiles + webSubs.toList() }
+    var subSearching by remember { mutableStateOf(false) }
+    var subErr by remember { mutableStateOf("") }
+    var subHits by remember { mutableStateOf<List<SubSearch.Hit>>(emptyList()) }
+    val subScope = rememberCoroutineScope()
     LaunchedEffect(url, retryKey, subSel) {
         if (url.isBlank()) { error = "Geçersiz yayın adresi"; return@LaunchedEffect }
         if (retryKey > 0) delay(1500)
@@ -153,7 +160,7 @@ fun PlayerScreen(
         val resumeAt = player.currentPosition
         val b = MediaItem.Builder().setUri(url).setMediaId(url).setMimeType(
             if (url.contains(".m3u8", true) || url.contains("type=m3u", true)) MimeTypes.APPLICATION_M3U8 else null)
-        if (subSel >= 0) subFiles.getOrNull(subSel)?.second?.let { f ->
+        if (subSel >= 0) allSubs.getOrNull(subSel)?.second?.let { f ->
             b.setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(f))
                 .setMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("tr").setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()))
         }
@@ -670,12 +677,35 @@ fun PlayerScreen(
         }
         if (showSubMenu) MenuDialog("Altyazı", onClose = { showSubMenu = false }) { close ->
             val hasEmbedded = embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT).isNotEmpty()
-            if (!hasEmbedded && subFiles.isEmpty()) MenuOption("Bu yayında altyazı yok", "Film/dizinin dosyasında gömülü altyazı ya da harici altyazı bulunamadı.", true) { }
+            if (!hasEmbedded && allSubs.isEmpty()) MenuOption("Bu yayında altyazı yok", "Film/dizinin dosyasında gömülü altyazı ya da harici altyazı bulunamadı.", true) { }
             if (hasEmbedded) MenuOption("Gömülü altyazı (filmin içinde)", "Dili: " + langName(embeddedTracks(tracks, androidx.media3.common.C.TRACK_TYPE_TEXT).firstOrNull()?.first), subSel == -2) { subSel = -2; close() }
-            subFiles.forEachIndexed { i, pair ->
-                val lang = subtitleUrls.firstOrNull { it.second == pair.first }?.first ?: "Dil ${i + 1}"
-                MenuOption(langName(lang).ifBlank { lang } + " altyazı", lang, subSel == i) { subSel = i; close() }
+            allSubs.forEachIndexed { i, pair ->
+                val lang = subtitleUrls.firstOrNull { it.second == pair.first }?.first ?: "tr"
+                MenuOption(langName(lang).ifBlank { lang } + " altyazı" + (if (i >= subFiles.size) " (internet)" else ""), lang, subSel == i) { subSel = i; close() }
             }
+            // ---- internetten Türkçe altyazı ara ----
+            val subName = remember(ui.curItem) { (if (title.isNotBlank()) title else ui.curItem?.name ?: "") }
+            MenuOption(if (subSearching) "Aranıyor…" else "⟳ Türkçe altyazı ara (internet)", if (Prefs.subApiKey(ctx).isBlank()) "Önce Ayarlar → Altyazı API anahtarı girin" else (SubSearch.titleOf(subName).first + " için aranır"),
+                false) {
+                if (!subSearching && Prefs.subApiKey(ctx).isNotBlank()) subScope.launch {
+                    subSearching = true; subErr = ""; subHits = emptyList()
+                    runCatching { SubSearch.search(ctx, subName) }.onSuccess { subHits = it; if (it.isEmpty()) subErr = "Türkçe altyazı bulunamadı" }
+                        .onFailure { subErr = "Arama başarısız: " + (it.message ?: "") }
+                    subSearching = false
+                }
+            }
+            subHits.take(6).forEach { h ->
+                MenuOption("İndir: " + h.title.take(38), "Türkçe", false) {
+                    subScope.launch {
+                        subSearching = true
+                        val f = SubSearch.download(ctx, h.link, h.title)
+                        subSearching = false
+                        if (f != null) { webSubs.add("tr" to f); subSel = subFiles.size + webSubs.size - 1; close() }
+                        else subErr = "Altyazı indirilemedi (dosya .zip olabilir)"
+                    }
+                }
+            }
+            if (subErr.isNotBlank()) Text(subErr, color = Accent, fontSize = 13.sp)
             MenuOption("Altyazı kapalı", on = subSel == -1) { subSel = -1; close() }
             Text("Altyazı yazı boyutu", color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

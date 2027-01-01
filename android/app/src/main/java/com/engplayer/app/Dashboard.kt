@@ -236,8 +236,8 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
             }
             when (nav) {
                 NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { showChannels = true })
-                NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE) { nav = NavItem.LIVE }
-                NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES) { nav = NavItem.LIVE }
+                NavItem.MOVIES -> CatalogScreen(playlist, StreamKind.MOVIE, onSwitch) { nav = NavItem.LIVE }
+                NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES, onSwitch) { nav = NavItem.LIVE }
                 NavItem.ACCOUNTS -> if (addKey > 0) key(addKey) {
                     AddAccountScreen({ addKey = 0 }) { a ->
                         if (a != activation) onSwitch(a)
@@ -251,7 +251,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     }
     if (Prefs.deviceType(ctx).isBlank()) DeviceTypeDialog { t -> Prefs.setDeviceType(ctx, t) }
     upd?.let { UpdateDialog(it) { upd = null } }
-    if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }) { showChannels = false }
+    if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }, onDismiss = { showChannels = false }, onPanelSwitch = onSwitch)
     if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false }, when (nav) { NavItem.LIVE -> StreamKind.LIVE; NavItem.MOVIES -> StreamKind.MOVIE; NavItem.SERIES -> StreamKind.SERIES; else -> null })
     if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
 }
@@ -338,7 +338,7 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
 object LastPreview { var id: Long = -1L }
 
 @Composable
-fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit) {
+fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit, onPanelSwitch: (Activation) -> Unit = {}) {
     var selCat by remember { mutableStateOf("") }
     val ctx = LocalContext.current
     // son seçilen panel hatırlanır; geçersizse (hesap silindi) tümü
@@ -408,7 +408,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selCat = "" })
+                    if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selCat = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { onPanelSwitch(it) } })
                     Text("Kanallar (${filtered.size})  ·  OK: ön izle  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
@@ -579,7 +579,7 @@ private fun clockOf(epoch: String): String = runCatching {
 /* ---------- filmler / diziler ---------- */
 
 @Composable
-fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
+fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit = {}, onBack: () -> Unit = {}) {
     val ctx = LocalContext.current
     var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
@@ -640,7 +640,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
                     modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 8.dp))
                 ActionButton("← Geri", onBack)
             }
-            if (Prefs.allPanels(ctx)) PanelChips(pf, { pf = it; selected = "" })
+            if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selected = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { onSwitch(it) } })
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
             }
@@ -1273,6 +1273,19 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 }
             }
             Spacer(Modifier.height(12.dp))
+            // ---- Altyazı arama ----
+            var subKey by remember { mutableStateOf(Prefs.subApiKey(ctx)) }
+            var subProv by remember { mutableStateOf(Prefs.subProvider(ctx)) }
+            Text("Altyazı arama (internet)", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ActionButton((if (subProv == "subdl") "● " else "") + "SubDL", { subProv = "subdl"; Prefs.setSubProvider(ctx, subProv) })
+                ActionButton((if (subProv == "os") "● " else "") + "OpenSubtitles", { subProv = "os"; Prefs.setSubProvider(ctx, subProv) })
+            }
+            BrandedTextField("API anahtarı", subKey, { subKey = it; Prefs.setSubApiKey(ctx, it) }, modifier = Modifier.fillMaxWidth(),
+                placeholder = if (subProv == "os") "opensubtitles.com API anahtarı" else "subdl.com API anahtarı")
+            Text(if (subKey.isBlank()) "Anahtar: subdl.com → giriş → API (ücretsiz). Girince altyazısız film/dizide Altyazı menüsünden Türkçe altyazı aranabilir."
+                else "Altyazı araması hazır.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Spacer(Modifier.height(10.dp))
             ActionButton("Önizleme sesi: " + if (prevSnd) "AÇIK" else "KAPALI", { prevSnd = !prevSnd; Prefs.setPreviewSound(ctx, prevSnd) }, Modifier.fillMaxWidth())
             Text(if (prevSnd) "Kanal listesindeki ön izleme sesli oynar." else "Ön izleme sessiz oynar.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())

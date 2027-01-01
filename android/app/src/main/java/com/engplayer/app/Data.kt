@@ -241,6 +241,11 @@ object Prefs {
     /** Cihaz tipi: "" sorulmadı, "tv", "tablet", "phone" */
     fun updDismissed(ctx: Context): String = p(ctx).getString("upd_dismissed", "") ?: ""
     fun setUpdDismissed(ctx: Context, v: String) = p(ctx).edit().putString("upd_dismissed", v).apply()
+    /** Altyazı arama: "subdl" (varsayılan) veya "os" (OpenSubtitles). */
+    fun subProvider(ctx: Context): String = p(ctx).getString("sub_provider", "subdl") ?: "subdl"
+    fun setSubProvider(ctx: Context, v: String) = p(ctx).edit().putString("sub_provider", v).apply()
+    fun subApiKey(ctx: Context): String = p(ctx).getString("sub_key", "") ?: ""
+    fun setSubApiKey(ctx: Context, v: String) = p(ctx).edit().putString("sub_key", v.trim()).apply()
     fun allPanels(ctx: Context): Boolean = p(ctx).getBoolean("all_panels", false)
     /** Canlıda son seçilen panel (açılışta aynı panelde kalır). */
     fun livePanel(ctx: Context): String = p(ctx).getString("livePanel", "") ?: ""
