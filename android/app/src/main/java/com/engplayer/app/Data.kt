@@ -261,7 +261,8 @@ object Prefs {
             runCatching { StreamItem(o.getLong("id"), o.optString("name"), o.optString("icon"), o.optString("categoryId"),
                 o.optString("ext"), StreamKind.valueOf(o.optString("kind", "LIVE")), url = o.optString("url")) }.getOrNull() } }
     }.getOrDefault(emptyList())
-    fun toggleFavItem(ctx: Context, item: StreamItem) {
+    fun toggleFavItem(ctx: Context, item0: StreamItem) {
+        val item = withPanel(item0)
         val key = "${item.kind.name}-${item.id}"
         val ids = favIds(ctx)
         setFavIds(ctx, if (key in ids) ids - key else ids + key)
@@ -377,7 +378,14 @@ object Prefs {
         if (f.size < 6) null else StreamItem(f[1].toLongOrNull() ?: 0L, f[2], f[4], f[3], "",
             runCatching { StreamKind.valueOf(f[0]) }.getOrDefault(StreamKind.MOVIE), url = f[5])
     }
-    fun addHistory(ctx: Context, item: StreamItem, url: String) {
+    /** Kayıt anında panel bilgisi yoksa aktif panel yazılır (favori / son izlenenler doğru panelden açılır). */
+    private fun withPanel(item: StreamItem): StreamItem {
+        if (item.categoryId.startsWith("PK|")) return item
+        val p = Session.playlist ?: return item
+        return item.copy(categoryId = "PK|" + Panels.key(p) + "|" + item.categoryId)
+    }
+    fun addHistory(ctx: Context, item0: StreamItem, url: String) {
+        val item = withPanel(item0)
         val key = "${item.kind.name}|${item.id}"
         val list = listOf("${item.kind.name}|${item.id}|${item.name.replace('|', ' ')}|${item.categoryId}|${item.icon.replace('|', ' ')}|$url") +
             history(ctx).filter { "${it.kind.name}|${it.id}" != key }

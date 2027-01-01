@@ -218,11 +218,12 @@ fun PlayerScreen(
     // kanal değişince (CH+/- ya da seçim) hızlı panel ve liste kapanır
     LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
     // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
-    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, PlayAct.tick, showSubMenu, showTrackMenu, ui.channelMenuFor) {
+    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, PlayAct.tick, showSubMenu, showTrackMenu, ui.channelMenuFor, ui.seekToastId) {
         if (ui.showControls && !ui.overlay && !ui.infoOnly && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
             // canlıda alt buton geri tuşuna basılana kadar açık kalır
             if (live) return@LaunchedEffect
-            delay(15000)
+            // film/dizi: ileri/geri sarma yapıldıysa son sarmadan 5 sn sonra panel kapanır
+            delay(if (ui.seekToastId > 0) 5000 else 15000)
             if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
         }
     }
@@ -611,6 +612,10 @@ fun PlayerScreen(
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
+                        // panel seçimi (hesaplara girmeden canlı panel değiştir)
+                        item { PanelChips(pf, { k -> pf = k; pcat = ""; if (k.isNotBlank()) Panels.activationFor(ctx, k)?.let { a ->
+                            if (Session.playlist?.let { Panels.key(it) } != k) { activatePlaylist(ctx, a); LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = "" }
+                            ui.overlay = false; ui.showControls = true; ui.infoOnly = false } }) }
                         item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
                         item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }

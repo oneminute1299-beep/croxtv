@@ -188,6 +188,7 @@ fun activatePlaylist(ctx: Context, activation: Activation) {
     Prefs.setCurrentId(ctx, 1L)
     if (activation.panel.isNotBlank()) Prefs.setLastPanel(ctx, activation.panel)
     Repo.clear()
+    runCatching { Panels.playlistsOf(ctx) }
 }
 
 fun clearAccount(ctx: Context) {

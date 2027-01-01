@@ -357,7 +357,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
     val hist = Prefs.history(ctx)
     val shown = remember(base, sel, hist, kind) {
         when (sel) {
-            FAV_CAT -> Prefs.favItems(ctx).filter { f -> f.kind == kind && Panels.ownerKey(f).let { k -> pf.isBlank() || k.isBlank() || k == pf } }
+            FAV_CAT -> Prefs.favItems(ctx).filter { f -> f.kind == kind }
                 .map { f -> base.firstOrNull { it.id == f.id }?.let { it.copy(icon = it.icon.ifBlank { f.icon }) } ?: f }.distinctBy { it.id }
             RECENT_CAT -> hist.filter { it.kind == kind }.map { h -> base.firstOrNull { it.id == h.id } ?: h }
                 .filter { pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } }.distinctBy { it.id }

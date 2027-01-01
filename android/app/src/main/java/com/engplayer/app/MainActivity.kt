@@ -64,7 +64,10 @@ class MainActivity : ComponentActivity() {
                         if (fresh.status !in setOf("active", "suspended", "expired", "blocked")) return@onSuccess
                         val changed = fresh.status != current.status || fresh.server != current.server ||
                             fresh.url != current.url || fresh.username != current.username || fresh.password != current.password
-                        if (changed) { activatePlaylist(this@MainActivity, fresh); activation = fresh }
+                        // yalnızca AYNI hesabın güncel bilgisi uygulanır; kullanıcının seçtiği başka hesap ezilmez
+                        val same = (fresh.panel.isNotBlank() && fresh.panel == current.panel) ||
+                            (fresh.username.isNotBlank() && fresh.username.equals(current.username, true))
+                        if (changed && same) { activatePlaylist(this@MainActivity, fresh); activation = fresh }
                     }
                 }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
@@ -145,9 +148,12 @@ class PlayerActivity : ComponentActivity() {
         })
         val live = intent.getBooleanExtra("live", false)
         val streamId = intent.getLongExtra("streamId", 0L)
+        // izlenen içeriğin paneli kategoriye yazılır (favori / son izlenenler doğru panelden açılsın)
+        val pk = intent.getStringExtra("panelKey") ?: ""
+        fun tagged(cat: String) = if (cat.isNotBlank() && !cat.startsWith("PK|") && pk.isNotBlank()) "PK|$pk|$cat" else cat
         val xtream = intent.getBooleanExtra("xtream", false)
         resumeItem = if (intent.hasExtra("epKindId"))
-            StreamItem(intent.getLongExtra("epKindId", 0L), intent.getStringExtra("epName") ?: "", intent.getStringExtra("epIcon") ?: "", "ep", "", StreamKind.MOVIE)
+            StreamItem(intent.getLongExtra("epKindId", 0L), intent.getStringExtra("epName") ?: "", intent.getStringExtra("epIcon") ?: "", tagged("ep"), "", StreamKind.MOVIE)
         else StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: StreamKind.MOVIE)
         val server = intent.getStringExtra("epgServer") ?: ""
         val user = intent.getStringExtra("epgUser") ?: ""
@@ -161,7 +167,7 @@ class PlayerActivity : ComponentActivity() {
         runCatching {
             val kind = intent.getStringExtra("kind")?.let { StreamKind.valueOf(it) } ?: if (live) StreamKind.LIVE else StreamKind.MOVIE
             val item = StreamItem(intent.getLongExtra("streamItemId", 0L), intent.getStringExtra("title") ?: "", intent.getStringExtra("icon") ?: "",
-                intent.getStringExtra("category") ?: "", "", kind, url = intent.getStringExtra("url") ?: "")
+                tagged(intent.getStringExtra("category") ?: ""), "", kind, url = intent.getStringExtra("url") ?: "")
             if (item.name.isNotBlank()) Prefs.addHistory(this, item, item.url)
             ui.curItem = item
         }
