@@ -18,8 +18,8 @@ android {
         applicationId = "com.crox.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 80
-        versionName = "1.78"
+        versionCode = 81
+        versionName = "1.79"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
         buildConfigField("String", "BRANDING_URL", "\"$apiBase/api/branding\"")
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
@@ -49,6 +49,7 @@ android {
         create("phone") {
             dimension = "form"
             applicationId = "com.crox.tv.phone"
+            resValue("string", "app_name", "CROX Mobil TV")
             buildConfigField("boolean", "PHONE", "true")
             buildConfigField("String", "APK_ASSET", "\"CROXTV-Phone.apk\"")
         }

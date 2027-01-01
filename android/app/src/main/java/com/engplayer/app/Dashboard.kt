@@ -720,7 +720,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                     items(results, key = { "${it.kind}-${it.id}-${it.url}" }) { item ->
                         FocusCard({
                             when (item.kind) {
-                                StreamKind.LIVE -> { onDismiss(); playItem(ctx, p, item, results) }
+                                StreamKind.LIVE -> { onDismiss(); playItem(ctx, Panels.resolve(item, p), item, results) }
                                 StreamKind.MOVIE -> movie = item
                                 StreamKind.SERIES -> series = item
                             }
@@ -740,8 +740,9 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
             }
         }
     }
-    movie?.let { m -> MovieDetail(ctx, p, m) { movie = null } }
-    series?.let { x -> SeriesDetail(ctx, p, x) { series = null } }
+    // çoklu panel: sonuç kendi panelinden açılır (ilk panel değil)
+    movie?.let { m -> val mp = Panels.resolve(m, p); MovieDetail(ctx, mp, m) { movie = null } }
+    series?.let { x -> val sp = Panels.resolve(x, p); SeriesDetail(ctx, sp, x) { series = null } }
 }
 
 /* ---------- hesaplarım (çoklu hesap geçişi) ---------- */
