@@ -48,6 +48,8 @@ object DiskCache {
 object Panels {
     private const val TAG = "PK|"
     @Volatile var map: Map<String, Playlist> = emptyMap()
+    /** panel anahtarı → bu listeyi üreten hesap (geçişte kesin eşleşme için) */
+    @Volatile var srcMap: Map<String, Activation> = emptyMap()
 
     fun key(p: Playlist): String =
         if (p.type == SourceType.M3U) "m|" + p.m3uUrl.hashCode().toString()
@@ -74,6 +76,8 @@ object Panels {
 
     /** Bir oynatma listesinin (panel) hangi kayıtlı hesaba ait olduğu. */
     fun activationForPlaylist(ctx: Context, pl: Playlist): Activation? = runCatching {
+        val k0 = key(pl)
+        srcMap[k0]?.let { s0 -> Prefs.accounts(ctx).firstOrNull { sig(it) == sig(s0) }?.let { return@runCatching it } }
         val acts = Prefs.accounts(ctx)
         acts.firstOrNull { runCatching { playlistOf(it) == pl }.getOrDefault(false) }?.let { return@runCatching it }
         val k = key(pl)
@@ -155,6 +159,7 @@ object Panels {
     /** Cihazdaki aktif hesapları oynatılabilir listelere çevirir. */
     fun playlistsOf(ctx: Context): List<Playlist> {
         val out = mutableListOf<Playlist>()
+        val acc = HashMap<String, Activation>()
         Prefs.accounts(ctx).filter { it.status == "active" }.forEachIndexed { i, a ->
             val p = when {
                 a.type == "xtream" && a.server.isNotBlank() && a.username.isNotBlank() ->
@@ -164,9 +169,10 @@ object Panels {
                 a.url.isNotBlank() -> Playlist(i + 100L, a.name.ifBlank { "Liste ${i + 1}" }, SourceType.M3U, m3uUrl = a.url)
                 else -> null
             }
-            if (p != null) out.add(p)
+            if (p != null) { out.add(p); acc[key(p)] = a }
         }
         map = out.associateBy { key(it) }
+        srcMap = acc
         return out
     }
 
@@ -267,5 +273,7 @@ object Panels {
         if (all.isNotEmpty()) { LiveCache.save(); DiskCache.saveItems(ctx, "PK:items:LIVE", all); DiskCache.saveCats(ctx, "PK:cats:LIVE", cats) }
     }
 
-    fun reset() { map = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") }.forEach { Cache.data.remove(it) } }
+    private fun sig(a: Activation) = Prefs.sig(a)
+
+    fun reset() { map = emptyMap(); srcMap = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") }.forEach { Cache.data.remove(it) } }
 }

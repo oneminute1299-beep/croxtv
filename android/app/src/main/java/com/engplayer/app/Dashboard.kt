@@ -146,6 +146,17 @@ private fun PanelAskDialog(name: String, panel: String, onGo: () -> Unit, onCanc
     }
 }
 
+/** Film/diziyi kendi panelinden açar: kayıtta panel yoksa (eski kayıt) paneli bulunur. */
+@Composable
+fun DetailOpen(ctx: Context, item: StreamItem, p: Playlist, onDismiss: () -> Unit) {
+    var rp by remember(item, p) { mutableStateOf<Playlist?>(null) }
+    LaunchedEffect(item, p) {
+        rp = withContext(Dispatchers.IO) { runCatching { Panels.ownerOf(ctx, item) }.getOrNull() } ?: runCatching { Panels.resolveAny(ctx, item, p) }.getOrDefault(p)
+    }
+    val q = rp ?: return
+    if (item.kind == StreamKind.SERIES) SeriesDetail(ctx, q, item, onDismiss) else MovieDetail(ctx, q, item, onDismiss)
+}
+
 /** Film/dizi favori ya da son izlenen başka paneldeyse sorar; onaylanınca tüm uygulama o panele geçer. */
 @Composable
 private fun rememberPanelPicker(p: Playlist, onSwitch: (Activation) -> Unit, onOpen: (StreamItem) -> Unit): (StreamItem) -> Unit {
@@ -161,7 +172,8 @@ private fun rememberPanelPicker(p: Playlist, onSwitch: (Activation) -> Unit, onO
         else PanelAskDialog(q.name, Panels.shortName(tp),
             onGo = { ask = null; PendingOpen.item = q; runCatching { onSwitch(t) } }, onCancel = { ask = null })
     }
-    return remember(curKey) { { q: StreamItem -> val k = Panels.ownerKey(q); if (k.isNotBlank() && k != curKey) ask = q else openNow(q) } }
+    // referans uygulama gibi: hangi panelde olursa olsun soru sormadan o panelin bağlantısıyla açılır
+    return remember(curKey) { { q: StreamItem -> runCatching { openNow(q) } } }
 }
 
 /** Sayfa başlığının yanındaki hızlı panel geçişi (Hesaplarım'a girmeden). */
@@ -323,8 +335,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     upd?.let { UpdateDialog(it) { upd = null } }
     if (showChannels && playlist != null) key(playlist) { ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }, onDismiss = { showChannels = false }, onPanelSwitch = onSwitch) }
     if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false }, when (nav) { NavItem.LIVE -> StreamKind.LIVE; NavItem.MOVIES -> StreamKind.MOVIE; NavItem.SERIES -> StreamKind.SERIES; else -> null }, onSwitch)
-    pendingOpen?.let { q -> val qp = Panels.resolveAny(ctx, q, playlist)
-        if (q.kind == StreamKind.SERIES) SeriesDetail(ctx, qp, q) { pendingOpen = null } else MovieDetail(ctx, qp, q) { pendingOpen = null } }
+    pendingOpen?.let { q -> DetailOpen(ctx, q, playlist) { pendingOpen = null } }
     if (exit) ExitDialog({ exit = false }, { exit = false; onExit() })
 }
 
@@ -403,8 +414,8 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
             }
         }
     }
-    selM?.let { MovieDetail(ctx, Panels.resolveAny(ctx, it, p), it) { selM = null } }
-    selS?.let { SeriesDetail(ctx, Panels.resolveAny(ctx, it, p), it) { selS = null } }
+    selM?.let { DetailOpen(ctx, it, p) { selM = null } }
+    selS?.let { DetailOpen(ctx, it, p) { selS = null } }
 }
 
 /** Son önizlenen/oynatılan canlı kanal. */
@@ -748,8 +759,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
             }
         }
     }
-    movie?.let { m -> MovieDetail(ctx, Panels.resolveAny(ctx, m, p), m) { movie = null } }
-    series?.let { s -> SeriesDetail(ctx, Panels.resolveAny(ctx, s, p), s) { series = null } }
+    movie?.let { m -> DetailOpen(ctx, m, p) { movie = null } }
+    series?.let { s -> DetailOpen(ctx, s, p) { series = null } }
 }
 
 /* ---------- arama (canlı / film / dizi) ---------- */
@@ -836,8 +847,8 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
         }
     }
     // çoklu panel: sonuç kendi panelinden açılır (ilk panel değil)
-    movie?.let { m -> val mp = Panels.resolveAny(ctx, m, p); MovieDetail(ctx, mp, m) { movie = null } }
-    series?.let { x -> val sp = Panels.resolveAny(ctx, x, p); SeriesDetail(ctx, sp, x) { series = null } }
+    movie?.let { m -> DetailOpen(ctx, m, p) { movie = null } }
+    series?.let { x -> DetailOpen(ctx, x, p) { series = null } }
 }
 
 /* ---------- hesaplarım (çoklu hesap geçişi) ---------- */
@@ -1342,8 +1353,7 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
             }
         }
     }
-    sel?.let { s -> if (s.kind == StreamKind.SERIES) SeriesDetail(ctx, Panels.resolveAny(ctx, s, p), s) { sel = null; favs = Prefs.favItems(ctx) }
-                   else MovieDetail(ctx, Panels.resolveAny(ctx, s, p), s) { sel = null; favs = Prefs.favItems(ctx) } }
+    sel?.let { s -> DetailOpen(ctx, s, p) { sel = null; favs = Prefs.favItems(ctx) } }
 }
 
 /* ---------- ayarlar (şifresiz) ---------- */
