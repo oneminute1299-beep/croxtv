@@ -330,8 +330,8 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
             }
         }
     }
-    selM?.let { MovieDetail(ctx, p, it) { selM = null } }
-    selS?.let { SeriesDetail(ctx, p, it) { selS = null } }
+    selM?.let { MovieDetail(ctx, Panels.resolve(it, p), it) { selM = null } }
+    selS?.let { SeriesDetail(ctx, Panels.resolve(it, p), it) { selS = null } }
 }
 
 /** Son önizlenen/oynatılan canlı kanal. */
@@ -380,7 +380,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
         }
     }
     val filtered = remember(selCat, pf, LiveCache.all) {
-        LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selCat.isBlank() || it.categoryId == selCat) }
+        LiveCache.all.filter { (pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf }) && (selCat.isBlank() || it.categoryId == selCat) }
     }
     // -1 = henüz önizleme yok: kategori değişince kanal KENDİLİĞİNDEN başlamaz, odak 2. kanaldadır
     var previewIdx by remember(selCat, pf) { mutableIntStateOf(-1) }
@@ -399,7 +399,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
         Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.size((dmD.widthPixels / dmD.density).dp, (dmD.heightPixels / dmD.density).dp)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)).fillMaxHeight()) {
-                    val baseP = remember(LiveCache.all, pf) { LiveCache.all.filter { pf.isBlank() || Panels.ownerKey(it) == pf } }
+                    val baseP = remember(LiveCache.all, pf) { LiveCache.all.filter { pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } } }
                     val cnt = remember(baseP) { baseP.groupingBy { it.categoryId }.eachCount() }
                     Text("Kategoriler", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -607,14 +607,18 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     }
     val favs = Prefs.favIds(ctx)
     val shown = remember(items, selected, pf) {
-        items.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) && (selected.isBlank() || it.categoryId == selected) }
+        items.filter { (pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf }) && (selected.isBlank() || it.categoryId == selected) }
     }
     // favoriler listenin en üstünde ayrı gösterilir; "★ Favorilerim" seçilirse yalnız favoriler
-    val favShown = remember(shown, favs) { shown.filter { "${it.kind}-${it.id}" in favs } }
+    // favoriler: kayıtlı favori listesinden (afiş/URL korunur); başka panelden eklenmiş favori de görünür ve o panelden açılır
+    val favShown = remember(shown, favs, items, pf) { Prefs.favItems(ctx).filter { f -> f.kind == kind &&
+            Panels.ownerKey(f).let { k -> pf.isBlank() || k.isBlank() || k == pf } }
+        .map { f -> items.firstOrNull { it.id == f.id && it.kind == f.kind }?.let { it.copy(icon = it.icon.ifBlank { f.icon }, url = it.url.ifBlank { f.url }) } ?: f }
+        .distinctBy { it.id } }
     // son izlenen film/diziler (en yeni başta, en fazla 30)
     val recentShown = remember(items, pf, selected) { Prefs.history(ctx).filter { it.kind == kind }.let { h ->
         h.mapNotNull { x -> items.firstOrNull { it.id == x.id } ?: x }.distinctBy { it.id }
-            .filter { pf.isBlank() || Panels.ownerKey(it) == pf }.take(30) } }
+            .filter { pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } }.take(30) } }
     val filtered = remember(shown, favShown, selected, recentShown) {
         when (selected) {
             FAV_CAT -> favShown
@@ -662,8 +666,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
             }
         }
     }
-    movie?.let { m -> MovieDetail(ctx, p, m) { movie = null } }
-    series?.let { s -> SeriesDetail(ctx, p, s) { series = null } }
+    movie?.let { m -> MovieDetail(ctx, Panels.resolve(m, p), m) { movie = null } }
+    series?.let { s -> SeriesDetail(ctx, Panels.resolve(s, p), s) { series = null } }
 }
 
 /* ---------- arama (canlı / film / dizi) ---------- */
@@ -1157,7 +1161,7 @@ fun HistoryScreen(p: Playlist) {
                     itemsIndexed(favs, key = { _, it -> "f${it.kind}${it.id}" }) { i, it ->
                         FocusCard({
                             when (it.kind) {
-                                StreamKind.LIVE -> playItem(ctx, p, it)
+                                StreamKind.LIVE -> playItem(ctx, Panels.resolve(it, p), it)
                                 StreamKind.SERIES -> sel = it
                                 else -> sel = it
                             }
@@ -1182,7 +1186,7 @@ fun HistoryScreen(p: Playlist) {
                 Text("Son izlenen kanallar", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(live, key = { _, it -> "h${it.id}" }) { i, ch ->
-                        FocusCard({ playItem(ctx, p, ch) }, Modifier.width(200.dp), if (i == 0) first else null) {
+                        FocusCard({ playItem(ctx, Panels.resolve(ch, p), ch) }, Modifier.width(200.dp), if (i == 0) first else null) {
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(UiTheme.panelSoft))
@@ -1208,8 +1212,8 @@ fun HistoryScreen(p: Playlist) {
             }
         }
     }
-    sel?.let { s -> if (s.kind == StreamKind.SERIES) SeriesDetail(ctx, p, s) { sel = null; favs = Prefs.favItems(ctx) }
-                   else MovieDetail(ctx, p, s) { sel = null; favs = Prefs.favItems(ctx) } }
+    sel?.let { s -> if (s.kind == StreamKind.SERIES) SeriesDetail(ctx, Panels.resolve(s, p), s) { sel = null; favs = Prefs.favItems(ctx) }
+                   else MovieDetail(ctx, Panels.resolve(s, p), s) { sel = null; favs = Prefs.favItems(ctx) } }
 }
 
 /* ---------- ayarlar (şifresiz) ---------- */

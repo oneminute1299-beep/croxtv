@@ -58,6 +58,8 @@ fun PhoneRoot(branding: Branding, activation: Activation, onSwitch: (Activation)
     val p = remember(activation) { Session.playlist ?: Panels.playlistsOf(ctx).firstOrNull() }
     var upd by remember { mutableStateOf<Update.Info?>(null) }
     var addKey by remember { mutableIntStateOf(0) }
+    // seçilen panel hesap olur: canlı, film ve dizi hep aynı panelden gelir
+    val sw: (String) -> Unit = { k -> Panels.activationFor(ctx, k)?.let { a -> if (Session.playlist?.let { Panels.key(it) } != k) onSwitch(a) } }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(5000); runCatching { Update.check(ctx) }.getOrNull()?.let { upd = it } }
     if (addKey > 0) {
         Surface(Modifier.fillMaxSize(), color = SheetBg) {
@@ -79,9 +81,9 @@ fun PhoneRoot(branding: Branding, activation: Activation, onSwitch: (Activation)
     }, containerColor = BgDark) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                0 -> PhoneList(ctx, p, StreamKind.LIVE)
-                1 -> PhoneCatalog(ctx, p, StreamKind.MOVIE)
-                2 -> PhoneCatalog(ctx, p, StreamKind.SERIES)
+                0 -> PhoneList(ctx, p, StreamKind.LIVE, onPanel = sw)
+                1 -> PhoneCatalog(ctx, p, StreamKind.MOVIE, onPanel = sw)
+                2 -> PhoneCatalog(ctx, p, StreamKind.SERIES, onPanel = sw)
                 3 -> PhoneSearch(ctx, p, startKind)
                 else -> PhoneAccount(ctx, branding, activation, onSwitch, onLogout, { addKey++ })
             }
@@ -127,7 +129,7 @@ private suspend fun loadKindErr(ctx: Context, p: Playlist, kind: StreamKind): Tr
 /** Canlı TV: solda kategoriler (favorilerim / tüm kanallar / kategoriler), sağda kanal listesi. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
+private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (String) -> Unit = {}) {
     var q by remember { mutableStateOf("") }
     var selCat by remember { mutableStateOf("") }
     var pf by remember { mutableStateOf("") }
@@ -158,7 +160,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     val isFav = { it: StreamItem -> "${it.kind.name}-${it.id}" in favIds }
     val list = remember(all, q, selCat, pf, favIds, histLive) {
         if (selCat == RECENT_CAT) histLive.filter { q.isBlank() || it.name.contains(q, true) }
-        else all.filter { (pf.isBlank() || Panels.ownerKey(it) == pf) &&
+        else all.filter { (pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf }) &&
             (selCat.isBlank() || (if (selCat == FAV_CAT) isFav(it) else it.categoryId == selCat)) &&
             (q.isBlank() || it.name.contains(q, true)) }
     }
@@ -167,7 +169,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind) {
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 640
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(160.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
-            PanelChipsPhone(pf) { pf = it; selCat = "" }
+            PanelChipsPhone(pf) { k -> pf = k; selCat = ""; if (k.isNotBlank()) onPanel(k) }
             val favCount = remember(all, favIds) { all.count(isFav) }
             val entries = buildList<Triple<String, String, Int>> {
                 add(Triple(FAV_CAT, "★ Favorilerim", favCount))
@@ -332,7 +334,7 @@ private fun epgTime(s: String): String {
 
 /** Film / dizi kataloğu: solda kategoriler, sağda arama + büyük afişler (TV düzeni). */
 @Composable
-private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
+private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (String) -> Unit = {}) {
     var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
     var sel by remember { mutableStateOf("") }
@@ -349,14 +351,16 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
         if (a.isEmpty()) error = "İçerik yüklenemedi"
         loading = false
     }
-    val base = remember(items, pf) { if (pf.isBlank()) items else items.filter { Panels.ownerKey(it) == pf } }
+    val base = remember(items, pf) { if (pf.isBlank()) items else items.filter { Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } } }
     val baseCats = remember(cats, pf) { if (pf.isBlank()) cats else cats.filter { it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") } }
     val favIds = Prefs.favIds(ctx)
     val hist = Prefs.history(ctx)
     val shown = remember(base, sel, hist, kind) {
         when (sel) {
-            FAV_CAT -> base.filter { "${it.kind}-${it.id}" in favIds }
-            RECENT_CAT -> hist.filter { it.kind == kind }.mapNotNull { h -> base.firstOrNull { it.id == h.id } }.distinctBy { it.id }
+            FAV_CAT -> Prefs.favItems(ctx).filter { f -> f.kind == kind && Panels.ownerKey(f).let { k -> pf.isBlank() || k.isBlank() || k == pf } }
+                .map { f -> base.firstOrNull { it.id == f.id }?.let { it.copy(icon = it.icon.ifBlank { f.icon }) } ?: f }.distinctBy { it.id }
+            RECENT_CAT -> hist.filter { it.kind == kind }.map { h -> base.firstOrNull { it.id == h.id } ?: h }
+                .filter { pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } }.distinctBy { it.id }
             "" -> base
             else -> base.filter { it.categoryId == sel }
         }
@@ -371,7 +375,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind) {
         Column(Modifier.width(170.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
             Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 19.sp, fontWeight = FontWeight.Black,
                 color = Cyan, modifier = Modifier.padding(vertical = 8.dp))
-            PanelChipsPhone(pf) { pf = it; sel = "" }
+            PanelChipsPhone(pf) { k -> pf = k; sel = ""; if (k.isNotBlank()) onPanel(k) }
             val entries = buildList<Triple<String, String, Int>> {
                 add(Triple(FAV_CAT, "★ Favorilerim", base.count { "${it.kind}-${it.id}" in favIds }))
                 add(Triple("", "Tümü", base.size))

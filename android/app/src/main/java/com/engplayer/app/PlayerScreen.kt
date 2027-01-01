@@ -541,7 +541,7 @@ fun PlayerScreen(
             val all = LiveCache.all.takeIf { it.isNotEmpty() } ?: ui.channels
             val favIds = remember(favVer) { Prefs.favIds(ctx) }
             val favList = remember(favVer, all) { all.filter { "LIVE-${it.id}" in favIds } }
-            val base = remember(pf, all) { if (pf.isBlank()) all else all.filter { Panels.ownerKey(it) == pf } }
+            val base = remember(pf, all) { if (pf.isBlank()) all else all.filter { Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } } }
             val favBase = remember(favVer, base) { base.filter { "LIVE-${it.id}" in favIds } }
             val recent10 = remember(favVer, all) { (ui.recent.toList() + Prefs.history(ctx).filter { it.kind == StreamKind.LIVE })
                 .map { h -> all.firstOrNull { it.name == h.name } ?: h }.distinctBy { it.name }.take(10) }
