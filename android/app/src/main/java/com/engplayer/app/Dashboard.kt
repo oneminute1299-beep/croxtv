@@ -407,7 +407,8 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     Text("Kategoriler", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { CatRow("Tüm Kanallar", "", selCat, { selCat = "" }, null, baseP.size) }
-                        items(LiveCache.cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }, null, cnt[c.id] ?: 0) }
+                        val catsOv = LiveCache.cats.filter { c -> Panels.ownerKeyCat(c.id).let { k -> (pf.isBlank() || k.isBlank() || k == pf) && (k.isBlank() || (cnt[c.id] ?: 0) > 0) } }
+                        items(catsOv, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }, null, cnt[c.id] ?: 0) }
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
