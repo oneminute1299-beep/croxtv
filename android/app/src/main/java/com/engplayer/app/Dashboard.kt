@@ -191,7 +191,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     val menuW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
     Row(Modifier.fillMaxSize().background(BgDark)) {
         // SOL MENÜ
-        Column(Modifier.width(menuW).fillMaxHeight().background(Color(0xFF14181E)).padding(horizontal = 14.dp, vertical = 18.dp)) {
+        Column(Modifier.width(menuW).fillMaxHeight().background(UiTheme.panel).padding(horizontal = 14.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp, bottom = 26.dp)) {
                 Logo(branding, 46.dp); Spacer(Modifier.width(10.dp))
                 Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 21.sp, color = White)
@@ -212,7 +212,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                                 NavItem.SERIES -> Icons.Filled.Tv; NavItem.HISTORY -> Icons.Filled.History
                                 NavItem.ACCOUNTS -> Icons.Filled.SwitchAccount
                                 NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
-                            }, null, tint = if (nav == item) Cyan else Color.LightGray)
+                            }, null, tint = if (nav == item) Cyan else Gray2)
                             Spacer(Modifier.width(12.dp))
                             Text(item.label, color = if (nav == item) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -221,9 +221,9 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Color.LightGray, fontSize = 13.sp)
-            Text("Bitiş: " + formatExpiry(expires), color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Sürüm " + BuildConfig.VERSION_NAME, color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Gray2, fontSize = 13.sp)
+            Text("Bitiş: " + formatExpiry(expires), color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Sürüm " + BuildConfig.VERSION_NAME, color = Gray2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -232,7 +232,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                     modifier = Modifier.weight(1f))
                 if (playlist != null) ActionButton("🔍 Ara", { showSearch = true }, modifier = Modifier.padding(end = 14.dp))
                 Text(clockText(), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
-                Text(dateText(), color = Color.LightGray, fontSize = 16.sp)
+                Text(dateText(), color = Gray2, fontSize = 16.sp)
             }
             when (nav) {
                 NavItem.LIVE -> HomeRows(playlist, { showChannels = true }, { showChannels = true })
@@ -314,7 +314,7 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
         item {
             Column {
                 Text("Yeni Eklenen Filmler", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-                if (movies.isEmpty()) Text(if (loading) "Filmler yükleniyor…" else "Film bulunamadı", color = Color.Gray, fontSize = 18.sp)
+                if (movies.isEmpty()) Text(if (loading) "Filmler yükleniyor…" else "Film bulunamadı", color = Gray2, fontSize = 18.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(movies, key = { "m${it.id}" }) { m -> PosterCard(m, { selM = m }, modifier = Modifier.width(140.dp)) }
                 }
@@ -323,7 +323,7 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
         item {
             Column {
                 Text("Yeni Eklenen Diziler", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-                if (series.isEmpty()) Text(if (loading) "Diziler yükleniyor…" else "Dizi bulunamadı", color = Color.Gray, fontSize = 18.sp)
+                if (series.isEmpty()) Text(if (loading) "Diziler yükleniyor…" else "Dizi bulunamadı", color = Gray2, fontSize = 18.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(series, key = { "s${it.id}" }) { x -> PosterCard(x, { selS = x }, modifier = Modifier.width(140.dp)) }
                 }
@@ -396,7 +396,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     LaunchedEffect(filtered) { if (previewIdx >= filtered.size) previewIdx = 0; picked = -1 }
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val dmD = LocalContext.current.resources.displayMetrics
-        Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.size((dmD.widthPixels / dmD.density).dp, (dmD.heightPixels / dmD.density).dp)) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.size((dmD.widthPixels / dmD.density).dp, (dmD.heightPixels / dmD.density).dp)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)).fillMaxHeight()) {
                     val baseP = remember(LiveCache.all, pf) { LiveCache.all.filter { pf.isBlank() || Panels.ownerKey(it) == pf } }
@@ -419,7 +419,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("%04d".format(i + 1), color = Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
                                     AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF252B34)))
+                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(4.dp)).background(UiTheme.panelSoft))
                                     Spacer(Modifier.width(10.dp))
                                     Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1,
                                         modifier = if (previewIdx == i || mf) Modifier.weight(1f).basicMarquee(initialDelayMillis = 600, repeatDelayMillis = 1800) else Modifier.weight(1f),
@@ -461,7 +461,7 @@ private fun ChannelRow(p: Playlist, ch: StreamItem, number: Int, list: List<Stre
         Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("%03d".format(number), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.width(52.dp))
             AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF252B34)))
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(5.dp)).background(UiTheme.panelSoft))
             Spacer(Modifier.width(12.dp))
             Text(ch.name, fontSize = 17.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
@@ -530,14 +530,14 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
             player.prepare(); player.playWhenReady = true
         }
     }
-    Column(modifier.background(Color(0xFF171B21), RoundedCornerShape(10.dp)).padding(14.dp)) {
+    Column(modifier.background(UiTheme.panel, RoundedCornerShape(10.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ÖN İZLEME", color = Color.Gray, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("ÖN İZLEME", color = Gray2, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Text(when { pErr.isNotBlank() -> "⚠ " + pErr.take(90); pState == 3 -> "● Oynatılıyor"; pState == 2 -> "… Yükleniyor"; pErr.isNotBlank() -> "⚠ Hata"; else -> "… Bağlanıyor" },
                 color = if (pErr.isNotBlank()) Color(0xFFFF8A80) else Cyan, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(8.dp))
-        if (ch == null) { Text("Kanal seçin", color = Color.Gray); return@Column }
+        if (ch == null) { Text("Kanal seçin", color = Gray2); return@Column }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             AndroidView(factory = { v -> (android.view.LayoutInflater.from(v).inflate(R.layout.pv_texture, null) as PlayerView).apply { useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT } },
                 update = { if (it.player !== player) it.player = player }, modifier = Modifier.fillMaxSize())
@@ -554,19 +554,19 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         Spacer(Modifier.height(8.dp))
         Text("Yayın akışı", fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
-        if (epgLoading) Text("Yükleniyor…", color = Color.Gray)
-        else if (epg.isEmpty()) Text("Rehber bilgisi yok", color = Color.Gray, fontSize = 14.sp)
+        if (epgLoading) Text("Yükleniyor…", color = Gray2)
+        else if (epg.isEmpty()) Text("Rehber bilgisi yok", color = Gray2, fontSize = 14.sp)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             epg.take(5).forEach { e ->
                 val now = runCatching { val st = e.start.trim().toLong(); System.currentTimeMillis() / 1000 in st..(e.end.trim().toLongOrNull() ?: st) }.getOrDefault(false)
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-                    Text(clockOf(e.start), color = if (now) Cyan else Color.LightGray, fontSize = 14.sp, modifier = Modifier.width(52.dp))
+                    Text(clockOf(e.start), color = if (now) Cyan else Gray2, fontSize = 14.sp, modifier = Modifier.width(52.dp))
                     Text(e.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) White else Color(0xFFDDDDDD),
                         fontWeight = if (now) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
                     if (now) Text("ŞİMDİ", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(Cyan, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A3038)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Gray2.copy(alpha = .3f)))
             }
         }
     }
@@ -655,7 +655,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                     Box {
                         PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item }, posterHeight = ph2)
                         if (i < favShown.size && selected != FAV_CAT)
-                            Text("★ Favoriler", color = Color(0xFF171B21), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            Text("★ Favoriler", color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                 }
@@ -706,7 +706,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
     var movie by remember { mutableStateOf<StreamItem?>(null) }
     var series by remember { mutableStateOf<StreamItem?>(null) }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
             Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton((if (kind == StreamKind.LIVE) "● " else "") + "Canlı", { kind = StreamKind.LIVE })
@@ -721,8 +721,8 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                 when {
                     loading -> Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Liste yükleniyor… (büyük listeler 30–60 sn sürebilir)") }
                     error.isNotBlank() -> Text("Liste yüklenemedi: $error", color = Accent)
-                    q.isBlank() -> Text("Yazmaya başlayın; kumandayla klavyeden arayın.", color = Color.Gray)
-                    results.isEmpty() -> Text("Sonuç bulunamadı.", color = Color.Gray)
+                    q.isBlank() -> Text("Yazmaya başlayın; kumandayla klavyeden arayın.", color = Gray2)
+                    results.isEmpty() -> Text("Sonuç bulunamadı.", color = Gray2)
                     else -> Text("${results.size} sonuç", color = Cyan, fontSize = 14.sp)
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
@@ -798,14 +798,14 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Manuel ekle", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Cyan)
                         Text("Panel türü (Xtream / M3U) seçip kullanıcı adı ve şifre ile hemen girin. Hesap cihaza kaydedilir.",
-                            color = Color.LightGray, fontSize = 14.sp)
+                            color = Gray2, fontSize = 14.sp)
                     }
                 }
                 FocusCard({ mode = 1 }, Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("QR ile ekle (internet sitesinden)", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Cyan)
                         Text("Telefonla QR'ı okutup müşteri sitesinden giriş yapın; hesap bu TV'ye otomatik atanır.",
-                            color = Color.LightGray, fontSize = 14.sp)
+                            color = Gray2, fontSize = 14.sp)
                     }
                 }
             }
@@ -814,12 +814,12 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: (Activation) -> Unit) {
                     Image(qr.asImageBitmap(), "Aktivasyon QR kodu", Modifier.size(220.dp))
                     Column(Modifier.widthIn(max = 460.dp)) {
                         Text("Telefonunuzla QR kodu okutun, açılan sayfada panel bilgilerinizi girin. Giriş yapılınca bu ekran kendiliğinden kapanır.",
-                            color = Color.LightGray, fontSize = 16.sp)
+                            color = Gray2, fontSize = 16.sp)
                         Spacer(Modifier.height(10.dp))
                         Text("Cihaz MAC: " + mac, fontSize = 15.sp, color = Cyan)
                         Spacer(Modifier.height(10.dp))
                         Text("Durum: " + if (state.status == "active") "Bağlandı" else "Bekleniyor...", fontSize = 16.sp)
-                        if (error.isNotBlank()) Text(error, color = Color.Gray, fontSize = 13.sp)
+                        if (error.isNotBlank()) Text(error, color = Gray2, fontSize = 13.sp)
                         Spacer(Modifier.height(10.dp))
                         ActionButton("Bu hesap TV'de hazır → Ekle", {
                             if (state.status == "active") { Prefs.saveAccount(ctx, state); onDone(state) } else error = "Önce siteden giriş yapılmalı."
@@ -839,6 +839,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     var allP by remember { mutableStateOf(Prefs.allPanels(ctx)) }
+    var edit by remember { mutableStateOf<Pair<Activation, Int>?>(null) }
     fun keyOf(a: Activation) = "${a.type}|${a.server}|${a.username}"
     val cur = keyOf(current)
     val scroll = androidx.compose.foundation.rememberScrollState()
@@ -850,22 +851,22 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                 Text("+ ", color = Cyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Column {
                     Text("Hesap ekle", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Manuel (panel seçip kullanıcı adı/şifre) veya QR ile internet sitesinden ekle.", color = Color.LightGray, fontSize = 14.sp)
+                    Text("Manuel (panel seçip kullanıcı adı/şifre) veya QR ile internet sitesinden ekle.", color = Gray2, fontSize = 14.sp)
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
         Text("Kayıtlı hesaplar arasında geçiş yapın. Yeni hesap eklemek için Ayarlar → Çıkış → M3U / Xtream sekmesinden giriş yapın.",
-            color = Color.LightGray, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
-        if (accounts.isEmpty()) Text("Kayıtlı hesap yok.", color = Color.Gray, fontSize = 18.sp)
+            color = Gray2, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
+        if (accounts.isEmpty()) Text("Kayıtlı hesap yok.", color = Gray2, fontSize = 18.sp)
         FocusCard({ val n = !allP; Prefs.setAllPanels(ctx, n); allP = n; Panels.reset(); LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = "" },
             Modifier.fillMaxWidth(), null, RoundedCornerShape(10.dp)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (allP) "[X] " else "[ ] ", color = if (allP) Cyan else Color.Gray, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (allP) "[X] " else "[ ] ", color = if (allP) Cyan else Gray2, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Column {
                     Text("Tüm panelleri birleştir", color = if (allP) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Text("Tüm hesapların canlı kanalları, filmleri ve dizileri tek listede gelir (PanelAdı · Kategori). Kapatınca yalnızca seçili hesap görünür.",
-                        color = Color.LightGray, fontSize = 14.sp)
+                        color = Gray2, fontSize = 14.sp)
                 }
             }
         }
@@ -876,18 +877,65 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     FocusCard({ if (!isCur) onSwitch(a) }, Modifier.weight(1f), if (i == 0) first else null, RoundedCornerShape(10.dp)) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text((if (isCur) "● " else "○ "), color = if (isCur) Cyan else Color.Gray, fontSize = 20.sp)
+                            Text((if (isCur) "● " else "○ "), color = if (isCur) Cyan else Gray2, fontSize = 20.sp)
                             Column(Modifier.weight(1f)) {
                                 Text(a.name.ifBlank { a.username }, color = if (isCur) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("Panel: $panelName  ·  Kullanıcı: ${a.username}  ·  Bitiş: ${formatExpiry(a.expires)}",
-                                    color = Color.LightGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    color = Gray2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (isCur) Text("Aktif", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    ActionButton("Düzenle", { edit = a to i })
                     if (!isCur) ActionButton("Sil", { Prefs.removeAccount(ctx, a); accounts = Prefs.accounts(ctx) })
                 }
+            }
+        }
+    }
+    edit?.let { (a0, _) ->
+        EditAccountDialog(a0, onSave = { na ->
+            edit = null
+            Prefs.removeAccount(ctx, a0); Prefs.saveAccount(ctx, na); accounts = Prefs.accounts(ctx); Panels.reset()
+            if (keyOf(a0) == cur) onSwitch(na)
+        }, onDismiss = { edit = null })
+    }
+}
+
+/** Hesap düzenleme: isim, kullanıcı adı, şifre ve sunucu (panel) adresi. */
+@Composable
+private fun EditAccountDialog(a: Activation, onSave: (Activation) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(a.name) }
+    var user by remember { mutableStateOf(a.username) }
+    var pass by remember { mutableStateOf(a.password) }
+    var srv by remember { mutableStateOf(a.server) }
+    val isM3u = a.type != "xtream" && a.url.isNotBlank() && !a.url.contains("get.php")
+    var m3u by remember { mutableStateOf(a.url) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(18.dp).fillMaxWidth(.6f)) {
+            Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Hesabı düzenle", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Panel: " + a.panel.ifBlank { a.server }, color = Gray2, fontSize = 13.sp)
+                BrandedTextField("Hesap adı", name, { name = it }, modifier = Modifier.fillMaxWidth(), requester = first)
+                if (isM3u) {
+                    BrandedTextField("M3U linki", m3u, { m3u = it }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    BrandedTextField("Kullanıcı adı", user, { user = it }, modifier = Modifier.fillMaxWidth())
+                    BrandedTextField("Şifre", pass, { pass = it }, modifier = Modifier.fillMaxWidth())
+                    BrandedTextField("Sunucu (http://adres:port)", srv, { srv = it }, modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton("Kaydet", {
+                        val na = if (isM3u) a.copy(name = name.trim(), url = m3u.trim(), username = user, password = pass)
+                                 else a.copy(name = name.trim(), username = user.trim(), password = pass, server = srv.trim().trimEnd('/'))
+                        onSave(na)
+                    })
+                    ActionButton("Vazgeç", onDismiss)
+                }
+                Text("Değişiklik kaydedilince hesap bu bilgilerle yeniden bağlanır.", color = Gray2, fontSize = 13.sp)
             }
         }
     }
@@ -908,22 +956,22 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
     val fav = key in favs
     val resume = remember(movie.id) { Prefs.resumePos(ctx, movie) }
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(color = BgDark, shape = RoundedCornerShape(16.dp),
+        Surface(color = SheetBg, shape = RoundedCornerShape(16.dp),
             modifier = Modifier.padding(18.dp).fillMaxWidth().fillMaxHeight(.92f)) {
             Column(Modifier.fillMaxSize().padding(14.dp)) {
                 // ÜST: poster + başlık/bilgiler (kısa, butonlara yer kalsın)
                 Row {
                     AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: movie.icon, contentDescription = movie.name,
-                        contentScale = ContentScale.Crop, modifier = Modifier.width(130.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
+                        contentScale = ContentScale.Crop, modifier = Modifier.width(130.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(UiTheme.panelSoft))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(movie.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val sub = listOf(info["releasedate"], info["genre"], info["duration"]).filter { !it.isNullOrBlank() }
                         if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 4.dp))
-                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray,
+                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Gray2,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Color.LightGray,
+                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Gray2,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
@@ -993,7 +1041,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     }
     val curEps = seasons.firstOrNull { it.number == season }?.episodes.orEmpty()
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(color = BgDark, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp)) {
                 Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp))
@@ -1003,16 +1051,16 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         // afiş dikey (film kapağı) oranında: yüz/başlık kesilmeden görünür
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
-                                contentScale = ContentScale.Fit, modifier = Modifier.width(250.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF252B34)))
+                                contentScale = ContentScale.Fit, modifier = Modifier.width(250.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(UiTheme.panelSoft))
                         }
                         val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
                         if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 6.dp))
-                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Color.LightGray, modifier = Modifier.padding(top = 2.dp))
+                        if (!info["director"].isNullOrBlank()) Text("Yönetmen: " + info["director"], fontSize = 12.sp, color = Gray2, modifier = Modifier.padding(top = 6.dp))
+                        if (!info["actors"].isNullOrBlank()) Text("Oyuncular: " + info["actors"], fontSize = 12.sp, color = Gray2, modifier = Modifier.padding(top = 2.dp))
                         Text("ÖZET", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                         val plot = info["plot"].orEmpty()
                         Text(plot.ifBlank { if (!loading && info.isEmpty()) "Özet bilgisi bu dizide yok." else "" }, fontSize = 13.sp, lineHeight = 18.sp,
-                            color = if (plot.isBlank()) Color.Gray else White, maxLines = if (showFull) Int.MAX_VALUE else 5,
+                            color = if (plot.isBlank()) Gray2 else White, maxLines = if (showFull) Int.MAX_VALUE else 5,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         if (plot.length > 220) MiniBtn(if (showFull) "Özeti kısalt" else "Özetin tamamı", { showFull = !showFull }, requester = first,
                             modifier = Modifier.padding(top = 8.dp))
@@ -1039,7 +1087,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                                         Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                                             Text(if (on) "● ${s.number}. Sezon" else "${s.number}. Sezon", fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                                 maxLines = 1, color = if (on) Cyan else White)
-                                            Text("${s.episodes.size} bölüm", fontSize = 11.sp, color = Color.LightGray)
+                                            Text("${s.episodes.size} bölüm", fontSize = 11.sp, color = Gray2)
                                         }
                                     }
                                 }
@@ -1048,12 +1096,12 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
                             Text("$season. SEZON", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(8.dp))
-                            Text("${curEps.size} bölüm", color = Color.LightGray, fontSize = 13.sp)
+                            Text("${curEps.size} bölüm", color = Gray2, fontSize = 13.sp)
                         }
                         if (loading) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Cyan) }
                         if (error.isNotBlank()) { Text(error, color = Accent); ActionButton("Tekrar Dene", { retry++ }) }
                         if (!loading && error.isBlank() && curEps.isEmpty()) Text("Bu sezonda bölüm bulunamadı. Panelde bu dizi için bölüm yok ya da bölümler başka bir sezonda. Yeniden denemek için Tekrar Dene tuşunu kullanın.",
-                            color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+                            color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
                         LazyVerticalGrid(columns = GridCells.Adaptive(200.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
                             items(curEps, key = { "${it.season}-${it.id}-${it.ep}" }) { ep ->
@@ -1101,7 +1149,7 @@ fun HistoryScreen(p: Playlist) {
     val vods = items.filter { it.kind != StreamKind.LIVE }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text("Görüntülenim", fontSize = 26.sp, fontWeight = FontWeight.Black) }
-        if (items.isEmpty()) item { Text("Henüz izlenen bir yayın yok.", color = Color.Gray) }
+        if (items.isEmpty()) item { Text("Henüz izlenen bir yayın yok.", color = Gray2) }
         if (favs.isNotEmpty()) item {
             Column {
                 Text("Favorilerim", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
@@ -1116,7 +1164,7 @@ fun HistoryScreen(p: Playlist) {
                         }, Modifier.width(200.dp), if (i == 0) first else null) {
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AsyncImage(model = it.icon, contentDescription = it.name, contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34)))
+                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(UiTheme.panelSoft))
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
@@ -1137,7 +1185,7 @@ fun HistoryScreen(p: Playlist) {
                         FocusCard({ playItem(ctx, p, ch) }, Modifier.width(200.dp), if (i == 0) first else null) {
                             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF252B34)))
+                                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(UiTheme.panelSoft))
                                 Spacer(Modifier.width(10.dp))
                                 Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
                             }
@@ -1195,10 +1243,10 @@ fun UpdateDialog(info: Update.Info, onLater: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Dialog(onDismissRequest = onLater) {
-        Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 620.dp)) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 620.dp)) {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Yeni sürüm hazır: ${info.version}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cyan)
-                Text("Kurulu sürüm: ${Update.currentVersion(ctx)}", color = Color.LightGray, fontSize = 14.sp)
+                Text("Kurulu sürüm: ${Update.currentVersion(ctx)}", color = Gray2, fontSize = 14.sp)
                 Text(info.notes.lineSequence().filter { it.isNotBlank() && !it.trim().startsWith("#") }.take(6).joinToString("\n"),
                     color = White, fontSize = 14.sp, maxLines = 8)
                 if (busy.isNotBlank()) Text(busy, color = Cyan)
@@ -1243,7 +1291,7 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 "MAC adresi" to DeviceIdentity.mac(ctx), "Versiyon" to BuildConfig.VERSION_NAME,
                 "Bağlantı türü" to if (activation.type == "xtream") "Xtream Codes" else "M3U",
                 "Panel" to activation.panel).forEach { (k, v) ->
-                Text(k, color = Color.Gray, fontSize = 13.sp)
+                Text(k, color = Gray2, fontSize = 13.sp)
                 Text(v.ifBlank { "Belirtilmemiş" }, fontSize = 17.sp, modifier = Modifier.padding(bottom = 10.dp))
             }
             var devType by remember { mutableStateOf(Prefs.deviceType(ctx)) }
@@ -1255,10 +1303,20 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             // ---- Tema ----
             Text("Tema", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Siyah", "Beyaz", "Şeffaf").forEachIndexed { i, n ->
-                    ActionButton((if (UiTheme.style == i) "● " else "") + n, { UiTheme.style = i; UiTheme.save(ctx) })
+                UiTheme.themes.take(3).forEachIndexed { i, t ->
+                    ActionButton((if (UiTheme.themeIdx == i) "● " else "") + t.name, { UiTheme.themeIdx = i; UiTheme.save(ctx) })
                 }
             }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (3 until UiTheme.themes.size).forEach { i -> val t = UiTheme.themes[i]
+                    ActionButton((if (UiTheme.themeIdx == i) "● " else "") + t.name, { UiTheme.themeIdx = i; UiTheme.save(ctx) })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ActionButton("Şeffaflık: " + if (UiTheme.transparent) "AÇIK" else "KAPALI", { UiTheme.transparent = !UiTheme.transparent; UiTheme.save(ctx) })
+            Text(if (UiTheme.transparent) "Butonlar ve kanal listesi yarı saydam; arkadaki yayın görünür." else "Butonlar ve kanal listesi dolu (opak).",
+                color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
             Spacer(Modifier.height(8.dp))
             Text("Renk", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1287,15 +1345,15 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 else "Altyazı araması hazır.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             Spacer(Modifier.height(10.dp))
             ActionButton("Önizleme sesi: " + if (prevSnd) "AÇIK" else "KAPALI", { prevSnd = !prevSnd; Prefs.setPreviewSound(ctx, prevSnd) }, Modifier.fillMaxWidth())
-            Text(if (prevSnd) "Kanal listesindeki ön izleme sesli oynar." else "Ön izleme sessiz oynar.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Text(if (prevSnd) "Kanal listesindeki ön izleme sesli oynar." else "Ön izleme sessiz oynar.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())
             Text(if (bgPlay) "Uygulamadan çıkıp geri girdiğinizde kanal kaldığı yerden oynamaya devam eder."
-                else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+                else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             ActionButton("Kategorileri düzenle", { showCats = !showCats }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             ActionButton("＋ Hesap Ekle (Manuel / QR)", onAddAccount, Modifier.fillMaxWidth())
             Text("Yeni hesabı manuel (kullanıcı adı/şifre) veya QR ile internet sitesinden ekleyin; eklenen hesap Hesaplarım'da listelenir.",
-                color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+                color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             var updMsg by remember { mutableStateOf("") }
             var upd by remember { mutableStateOf<Update.Info?>(null) }
             val updScope = rememberCoroutineScope()
@@ -1310,13 +1368,13 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             upd?.let { UpdateDialog(it) { upd = null } }
             ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
-            Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Color.Gray, fontSize = 13.sp)
+            Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Gray2, fontSize = 13.sp)
         }
         if (showCats && BuildConfig.PHONE) {
             val dm = LocalContext.current.resources.displayMetrics
             androidx.compose.ui.window.Dialog(onDismissRequest = { showCats = false },
                 properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-                Surface(color = BgDark, modifier = Modifier.size((dm.widthPixels / dm.density).dp, (dm.heightPixels / dm.density).dp)) {
+                Surface(color = SheetBg, modifier = Modifier.size((dm.widthPixels / dm.density).dp, (dm.heightPixels / dm.density).dp)) {
                     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
                         CategoryManage(ctx, onClose = { showCats = false })
                     }
@@ -1354,7 +1412,7 @@ private fun CategoryManage(ctx: Context, onClose: (() -> Unit)? = null) {
     if (pinAsk) { PinGate(correct = { Prefs.pin(ctx) }, onOk = { pinAsk = false; pinEdit = true },
         onCancel = { pinAsk = false }, title = "Mevcut ebeveyn şifresini girin (varsayılan 1997)"); return }
     if (pinEdit) androidx.compose.ui.window.Dialog(onDismissRequest = { pinEdit = false }) {
-        Surface(color = Color(0xFF141A21), shape = RoundedCornerShape(10.dp)) {
+        Surface(color = UiTheme.panel, shape = RoundedCornerShape(10.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Yeni ebeveyn şifresi", color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
@@ -1410,8 +1468,8 @@ private fun CategoryManage(ctx: Context, onClose: (() -> Unit)? = null) {
                         Prefs.setHiddenCats(ctx, hidden)
                     }, Modifier.weight(1f)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (isHidden) "☐ " else "☑ ", color = if (isHidden) Color.Gray else Cyan, fontSize = 18.sp)
-                            Text(c.name, color = if (isHidden) Color.Gray else White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (isHidden) "☐ " else "☑ ", color = if (isHidden) Gray2 else Cyan, fontSize = 18.sp)
+                            Text(c.name, color = if (isHidden) Gray2 else White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Spacer(Modifier.width(6.dp))
@@ -1446,7 +1504,7 @@ fun PinGate(correct: () -> String, onOk: () -> Unit, onCancel: () -> Unit, title
         Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("🔒", fontSize = 46.sp)
             Text(title, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-            Text("Şifreyi girin", color = Color.Gray, fontSize = 14.sp)
+            Text("Şifreyi girin", color = Gray2, fontSize = 14.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(8); err = "" },
                 singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
@@ -1490,18 +1548,18 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
         val key = Prefs.chanKey(ch)
         androidx.compose.ui.window.Dialog(onDismissRequest = { moveFor = null },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(color = BgDark, modifier = Modifier.fillMaxWidth(.92f).fillMaxHeight(.85f)) {
+            Surface(color = SheetBg, modifier = Modifier.fillMaxWidth(.92f).fillMaxHeight(.85f)) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ActionButton("← Geri", { moveFor = null }); Spacer(Modifier.width(10.dp))
                         Text("Taşı: " + ch.name, color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.weight(1f))
                     }
-                    Text("Kanalın aktarılacağı kategoriyi seçin", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+                    Text("Kanalın aktarılacağı kategoriyi seçin", color = Gray2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                     LazyColumn(Modifier.weight(1f)) {
                         items(allCats.size, key = { i -> "mv-${allCats[i].id}" }) { i ->
                             val c = allCats[i]
                             if (c.id == ch.categoryId) return@items
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1A1F26), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                            Surface(shape = RoundedCornerShape(6.dp), color = UiTheme.panelSoft, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
                                 moved = moved + (key to c.id); Prefs.setMovedChans(ctx, moved); moveFor = null
                                 list = list.filterNot { Prefs.chanKey(it) == key }
                                 android.widget.Toast.makeText(ctx, "\"" + ch.name + "\" → " + c.name, android.widget.Toast.LENGTH_SHORT).show()
@@ -1518,26 +1576,26 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
             ActionButton("← Geri", onBack)
             Spacer(Modifier.width(10.dp))
             Text(catName, color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("${shown.size}", color = Color.Gray, fontSize = 13.sp)
+            Text("${shown.size}", color = Gray2, fontSize = 13.sp)
         }
         OutlinedTextField(q, { q = it }, placeholder = { Text("Kanal ara…") }, singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
-        Text("☑ Gizle  ·  Taşı: başka kategoriye aktar  ·  Sil: listeden kaldır", color = Color.Gray, fontSize = 12.sp)
+        Text("☑ Gizle  ·  Taşı: başka kategoriye aktar  ·  Sil: listeden kaldır", color = Gray2, fontSize = 12.sp)
         if (loading) CircularProgressIndicator(color = Cyan)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(shown, key = { _, it -> "ce-${it.id}-${it.name}" }) { _, ch ->
                 val k = Prefs.chanKey(ch)
                 val h = k in hidden; val d = k in deleted
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1A1F26), modifier = Modifier.weight(1f).clickable {
+                    Surface(shape = RoundedCornerShape(6.dp), color = UiTheme.panelSoft, modifier = Modifier.weight(1f).clickable {
                         hidden = if (h) hidden - k else hidden + k; Prefs.setHiddenChans(ctx, hidden) }) {
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (h) "☐ " else "☑ ", color = if (h) Color.Gray else Cyan, fontSize = 17.sp)
+                            Text(if (h) "☐ " else "☑ ", color = if (h) Gray2 else Cyan, fontSize = 17.sp)
                             AsyncImage(model = ch.icon, contentDescription = null, contentScale = ContentScale.Fit,
                                 modifier = Modifier.size(36.dp, 26.dp).clip(RoundedCornerShape(3.dp)).background(White).padding(2.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(ch.name, color = if (h || d) Color.Gray else White, fontSize = 14.sp, maxLines = 1,
+                            Text(ch.name, color = if (h || d) Gray2 else White, fontSize = 14.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textDecoration = if (h || d) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
                         }
                     }

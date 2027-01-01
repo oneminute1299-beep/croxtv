@@ -49,7 +49,7 @@ fun FocusCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val m = Modifier.clip(shape)
-        .background(if (focused) if (UiTheme.light) Cyan.copy(alpha = .25f) else Cyan.copy(alpha = .22f) else if (UiTheme.light) Color(0xFFF7F9FB) else if (UiTheme.style == 2) Color(0x661A1E24) else Color(0xFF1A1E24))
+        .background(if (focused) if (UiTheme.light) Cyan.copy(alpha = .25f) else Cyan.copy(alpha = .22f) else if (UiTheme.light) Color(0xFFF7F9FB) else PanelBg)
         .border(2.dp, if (focused) Cyan else Color.Transparent, shape)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused?.invoke() }
         .clickable(onClick = onClick)
@@ -67,7 +67,7 @@ fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 fun Header(text: String, sub: String = "") {
     Column(Modifier.padding(bottom = 16.dp)) {
         Text(text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        if (sub.isNotBlank()) Text(sub, color = Color.LightGray, fontSize = 16.sp)
+        if (sub.isNotBlank()) Text(sub, color = Gray2, fontSize = 16.sp)
     }
 }
 
@@ -76,7 +76,7 @@ fun PosterCard(item: StreamItem, onClick: () -> Unit, requester: FocusRequester?
     FocusCard(onClick, modifier) {
         Column(Modifier.fillMaxWidth()) {
             AsyncImage(model = item.icon, contentDescription = item.name, contentScale = ContentScale.Crop,
-                modifier = (if (posterHeight != null) Modifier.fillMaxWidth().height(posterHeight) else Modifier.fillMaxWidth().aspectRatio(.68f)).background(Color(0xFF252B34)))
+                modifier = (if (posterHeight != null) Modifier.fillMaxWidth().height(posterHeight) else Modifier.fillMaxWidth().aspectRatio(.68f)).background(UiTheme.panelSoft))
             Text(item.name, modifier = Modifier.padding(if (posterHeight != null) 4.dp else 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -184,7 +184,7 @@ fun ActivationScreen(branding: Branding, onActive: () -> Unit, onExit: () -> Uni
 @Composable
 private fun ActivationInfo(mac: String) {
     Column {
-        Text("MAC Adresi", fontSize = 17.sp, color = Color.LightGray)
+        Text("MAC Adresi", fontSize = 17.sp, color = Gray2)
         Text(mac, fontSize = 32.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp))
         Text("Siteden (web adresi) bu MAC adresiyle playlist yükleyin, uygulama otomatik açılacak.",
             fontSize = 20.sp, lineHeight = 29.sp)
@@ -286,7 +286,7 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                 }
                 if (!wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ActionButton(if (checking) "Kontrol ediliyor..." else "Kontrol et", ::checkCode)
-                    Text("Ücretsiz kodunuzu girin", color = Color.LightGray, fontSize = 14.sp)
+                    Text("Ücretsiz kodunuzu girin", color = Gray2, fontSize = 14.sp)
                 }
             }
         }
@@ -303,7 +303,7 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                 Icon(Icons.Filled.Link, contentDescription = null, tint = Cyan)
                 Column(Modifier.weight(1f)) {
                     Text("Bağlı panel: " + selectedPanel.ifBlank { "Aktif" }, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Kullanıcı adınızı ve şifrenizi girin.", color = Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                    Text("Kullanıcı adınızı ve şifrenizi girin.", color = Gray2, fontSize = 13.sp, maxLines = 1)
                 }
                 ActionButton("Panel değiştir", { boundPanel = false; selectedPanel = ""; server = ""; username = ""; password = "" })
             }
@@ -331,9 +331,9 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                 pcBusy = false
             }
             if (selectedPanel.isBlank()) Text("Panel kodunuzu yazın ya da aşağıdan panel seçin.",
-                color = Color.LightGray, fontSize = 14.sp)
+                color = Gray2, fontSize = 14.sp)
             if (selectedPanel.isBlank() && panels.isNotEmpty()) {
-                Text("Panel seçin", color = Color.LightGray, fontSize = 15.sp)
+                Text("Panel seçin", color = Gray2, fontSize = 15.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(panels) { panel ->
                         FocusCard({ if (!pcBusy) pickPanel(panel) }) {
@@ -397,9 +397,9 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                     loading = false
                 }
             })
-            if (details == null) Text("Kod olmadan M3U veya Xtream bilgileriyle giriş yapabilirsiniz.", color = Color.LightGray, fontSize = 14.sp)
+            if (details == null) Text("Kod olmadan M3U veya Xtream bilgileriyle giriş yapabilirsiniz.", color = Gray2, fontSize = 14.sp)
             else if (details?.needsLogin == true && username.isBlank()) {
-                Text("Kodun kullanıcı adı ve şifresini girin.", color = Color.LightGray, fontSize = 14.sp)
+                Text("Kodun kullanıcı adı ve şifresini girin.", color = Gray2, fontSize = 14.sp)
             }
         }
         if (loaded) Text("Yüklendi, liste geliyor...", color = Cyan, fontSize = 20.sp)
@@ -470,12 +470,12 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
     }
 
     Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
-        Surface(color = BgDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.widthIn(max = 660.dp).fillMaxWidth(.9f).fillMaxHeight(.9f)) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(20.dp), modifier = Modifier.widthIn(max = 660.dp).fillMaxWidth(.9f).fillMaxHeight(.9f)) {
             Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Logo(branding, 46.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column { Text("İnbox", fontSize = 28.sp, fontWeight = FontWeight.Bold); Text("Abone girişi", color = Color.LightGray) }
+                    Column { Text("İnbox", fontSize = 28.sp, fontWeight = FontWeight.Bold); Text("Abone girişi", color = Gray2) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionButton("M3U Link", { type = 0; error = "" })
@@ -486,7 +486,7 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
                     BrandedTextField("M3U Link", url, { url = it }, placeholder = "https://sunucu/kanallar.m3u")
                 } else {
                     if (panels.isNotEmpty()) {
-                        Text("Panel seçin", color = Color.LightGray, fontSize = 15.sp)
+                        Text("Panel seçin", color = Gray2, fontSize = 15.sp)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(panels) { panel ->
                                 FocusCard({ pickI(panel) }) {
@@ -508,7 +508,7 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
                     BrandedTextField("Şifre", password, { password = it }, password = true)
                 }
                 if (error.isNotBlank()) Text(error, color = Accent)
-                Text("Bilgiler bu cihaza kaydedilir; giriş için sunucu doğrulaması yapılmaz.", color = Color.LightGray, fontSize = 14.sp)
+                Text("Bilgiler bu cihaza kaydedilir; giriş için sunucu doğrulaması yapılmaz.", color = Gray2, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionButton(if (busy) "Kaydediliyor..." else "Giriş Yap", ::saveLocalLogin)
                     ActionButton("Kapat", { if (!busy) onDismiss() })
@@ -540,13 +540,13 @@ private fun ActivationStatus(state: Activation, checking: Boolean, error: String
                         activatePlaylist(actx, linked); onActive()
                     }, modifier = Modifier.padding(top = 12.dp))
                     Spacer(Modifier.height(8.dp))
-                    Text("Ya da aşağıdan / yukarıdaki QR ile yeni bir hesap ekleyin.", color = Color.LightGray, fontSize = 14.sp)
+                    Text("Ya da aşağıdan / yukarıdaki QR ile yeni bir hesap ekleyin.", color = Gray2, fontSize = 14.sp)
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Cyan)
                     Spacer(Modifier.width(12.dp))
                     Text("Aktivasyon bekleniyor...", fontSize = 21.sp)
                 }
-                if (error.isNotBlank()) Text(error, fontSize = 14.sp, color = Color.LightGray, modifier = Modifier.padding(top = 12.dp))
+                if (error.isNotBlank()) Text(error, fontSize = 14.sp, color = Gray2, modifier = Modifier.padding(top = 12.dp))
                 ActionButton("Ayarları yenile", onRetry, modifier = Modifier.padding(top = 16.dp))
             }
         }
