@@ -251,6 +251,8 @@ object Prefs {
     fun initAllPanels(ctx: Context) = runCatching {
         val sp = p(ctx)
         if (!sp.getBoolean("all_panels_v95", false)) { sp.edit().putBoolean("all_panels", true).putBoolean("all_panels_v95", true).apply() }
+        // v1.99: bir kez daha varsayılan AÇIK (yeni kurulumda da garanti); kullanıcı Ayarlar'dan kapatabilir
+        if (!sp.getBoolean("all_panels_v99", false)) { sp.edit().putBoolean("all_panels", true).putBoolean("all_panels_v99", true).apply() }
     }.getOrNull()
     /** Kullanıcının Hesaplarım'dan en son seçtiği hesap (açılışta bu gelir). */
     fun bootKey(ctx: Context): String = p(ctx).getString("boot_key", "") ?: ""

@@ -226,8 +226,11 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
     var loaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var inbox by remember { mutableStateOf(false) }
+    val panelNames = remember(panels) { panels.map { it.first }.toSet() }
+
     fun pickPanel(p: Triple<String, String, String>) {
         selectedPanel = p.first; boundPanel = true; error = ""
+        if (name.isBlank() || panelNames.contains(name)) name = p.first
         if (p.second.isNotBlank()) server = p.second else {
             server = p.third
             scope.launch {
@@ -262,6 +265,7 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                     p.second.isNotBlank() && UrlBuilder.clean(p.second) == UrlBuilder.clean(info.server)
                 }?.first ?: info.panel
                 if (type == 1 && server.isBlank() && panels.isNotEmpty()) pickPanel(panels.first())
+                if (selectedPanel.isNotBlank() && name.isBlank()) name = selectedPanel
             }.onFailure { error = it.message ?: "Kod kontrol edilemedi." }
             checking = false
         }

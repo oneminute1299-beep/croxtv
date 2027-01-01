@@ -221,7 +221,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("Panel: " + (activation.panel.ifBlank { activation.server.removePrefix("http://").removePrefix("https://").substringBefore(":").ifBlank { activation.name } }.ifBlank { "Belirtilmemiş" }),
+            Text("Panel: " + (activation.panel.ifBlank { activation.name }.ifBlank { activation.server.removePrefix("http://").removePrefix("https://").substringBefore(":") }.ifBlank { "Belirtilmemiş" }),
                 color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Kullanıcı: " + activation.username.ifBlank { activation.name.ifBlank { "Misafir" } }, color = Gray2, fontSize = 13.sp)
             Text("Bitiş: " + formatExpiry(expires), color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
@@ -648,8 +648,22 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                     modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 8.dp))
                 ActionButton("← Geri", onBack)
             }
-            if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selected = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { a ->
-                        Prefs.setLivePanel(ctx, k); Prefs.setBootKey(ctx, Panels.accountKey(a)) } })
+            if (!Prefs.allPanels(ctx)) {
+                var merged by remember { mutableStateOf(Prefs.allPanels(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Yalnızca tek panel gösteriliyor. Tüm panelleri birleştirmek için bas:", color = Color(0xFFFFD54F), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    ActionButton("Tüm panelleri birleştir", { Prefs.setAllPanels(ctx, true); merged = true; Panels.reset()
+                        LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = ""; pf = ""; selected = ""; retry++ })
+                }
+            }
+            PanelChips(pf, { k ->
+                if (Prefs.allPanels(ctx)) {
+                    pf = k; selected = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { a ->
+                        Prefs.setLivePanel(ctx, k); Prefs.setBootKey(ctx, Panels.accountKey(a)) }
+                } else if (k.isNotBlank() && k != Panels.key(p)) {
+                    Panels.activationFor(ctx, k)?.let { a -> Prefs.setBootKey(ctx, Panels.accountKey(a)); onSwitch(a) }
+                }
+            })
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
             }
@@ -726,8 +740,8 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
     val results = remember(q, all) { if (q.isBlank()) emptyList() else all.filter { it.name.lowercase().contains(q) }.take(200) }
     var movie by remember { mutableStateOf<StreamItem?>(null) }
     var series by remember { mutableStateOf<StreamItem?>(null) }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.95f).fillMaxHeight(.9f)) {
+    Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(.92f).fillMaxHeight(.88f)) {
             Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton((if (kind == StreamKind.LIVE) "● " else "") + "Canlı", { kind = StreamKind.LIVE })
@@ -1257,9 +1271,11 @@ fun HistoryScreen(p: Playlist) {
 
 @Composable
 internal fun PanelChips(sel: String, onSel: (String) -> Unit) {
-    val pls = Panels.map.values.toList()
-    if (pls.size < 2) return
     val ctx = LocalContext.current
+    var ver by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { if (Panels.map.size < 2) { runCatching { Panels.playlistsOf(ctx) }; ver++ } }
+    val pls = Panels.map.values.toList()
+    if (pls.size < 2 || ver < 0) return
     // ayarlarda seçili (aktif) hesabın paneli ★ ile işaretlenir
     val activeKey = Session.playlist?.let { Panels.key(it) } ?: ""
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
@@ -1370,19 +1386,6 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // ---- Altyazı arama ----
-            var subKey by remember { mutableStateOf(Prefs.subApiKey(ctx)) }
-            var subProv by remember { mutableStateOf(Prefs.subProvider(ctx)) }
-            Text("Altyazı arama (internet)", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ActionButton((if (subProv == "subdl") "● " else "") + "SubDL", { subProv = "subdl"; Prefs.setSubProvider(ctx, subProv) })
-                ActionButton((if (subProv == "os") "● " else "") + "OpenSubtitles", { subProv = "os"; Prefs.setSubProvider(ctx, subProv) })
-            }
-            BrandedTextField("API anahtarı", subKey, { subKey = it; Prefs.setSubApiKey(ctx, it) }, modifier = Modifier.fillMaxWidth(),
-                placeholder = if (subProv == "os") "opensubtitles.com API anahtarı" else "subdl.com API anahtarı")
-            Text(if (subKey.isBlank()) "Anahtar: subdl.com → giriş → API (ücretsiz). Girince altyazısız film/dizide Altyazı menüsünden Türkçe altyazı aranabilir."
-                else "Altyazı araması hazır.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
-            Spacer(Modifier.height(10.dp))
             ActionButton("Önizleme sesi: " + if (prevSnd) "AÇIK" else "KAPALI", { prevSnd = !prevSnd; Prefs.setPreviewSound(ctx, prevSnd) }, Modifier.fillMaxWidth())
             Text(if (prevSnd) "Kanal listesindeki ön izleme sesli oynar." else "Ön izleme sessiz oynar.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())
@@ -1434,6 +1437,19 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 }
             }, Modifier.fillMaxWidth())
             upd?.let { UpdateDialog(it) { upd = null } }
+            // ---- Altyazı arama ----
+            var subKey by remember { mutableStateOf(Prefs.subApiKey(ctx)) }
+            var subProv by remember { mutableStateOf(Prefs.subProvider(ctx)) }
+            Text("Altyazı arama (internet)", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ActionButton((if (subProv == "subdl") "● " else "") + "SubDL", { subProv = "subdl"; Prefs.setSubProvider(ctx, subProv) })
+                ActionButton((if (subProv == "os") "● " else "") + "OpenSubtitles", { subProv = "os"; Prefs.setSubProvider(ctx, subProv) })
+            }
+            BrandedTextField("API anahtarı", subKey, { subKey = it; Prefs.setSubApiKey(ctx, it) }, modifier = Modifier.fillMaxWidth(),
+                placeholder = if (subProv == "os") "opensubtitles.com API anahtarı" else "subdl.com API anahtarı")
+            Text(if (subKey.isBlank()) "Anahtar: subdl.com → giriş → API (ücretsiz). Girince altyazısız film/dizide Altyazı menüsünden Türkçe altyazı aranabilir."
+                else "Altyazı araması hazır.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Spacer(Modifier.height(10.dp))
             ActionButton("Hesaptan Çıkış Yap", onLogout, Modifier.fillMaxWidth())
             Spacer(Modifier.height(16.dp))
             Text(branding.appName + " · ExoPlayer (Media3 1.4.1)\nHLS / HTTP / HTTPS yayın desteği", color = Gray2, fontSize = 13.sp)

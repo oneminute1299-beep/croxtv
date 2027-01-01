@@ -36,6 +36,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             EngTheme {
                 var activation by remember { mutableStateOf(run {
+                    // panel adları (afiş, arama, üst panel butonları) hemen görünsün
+                    runCatching { Panels.playlistsOf(this@MainActivity) }
                     val cur = Prefs.activation(this@MainActivity)
                         ?: Prefs.accounts(this@MainActivity).firstOrNull { it.status == "active" }
                             ?.also { activatePlaylist(this@MainActivity, it) }
