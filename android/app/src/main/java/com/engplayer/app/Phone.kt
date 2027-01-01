@@ -159,6 +159,11 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
         loading = false
     }
     val isFav = { it: StreamItem -> "${it.kind.name}-${it.id}" in favIds }
+    val pfItems = remember(all, pf) { if (pf.isBlank()) all else all.filter { Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } } }
+    // seçilen panelde yalnız o panelin kategorileri (TV'deki gibi)
+    val pfCats = remember(cats, pfItems, pf) {
+        if (pf.isBlank()) cats else cats.filter { c -> Panels.ownerKeyCat(c.id).let { k -> k.isBlank() || k == pf } && pfItems.any { it.categoryId == c.id } }
+    }
     val list = remember(all, q, selCat, pf, favIds, histLive) {
         if (selCat == RECENT_CAT) histLive.filter { q.isBlank() || it.name.contains(q, true) }
         else all.filter { (pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf }) &&
@@ -174,9 +179,9 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
             val favCount = remember(all, favIds) { all.count(isFav) }
             val entries = buildList<Triple<String, String, Int>> {
                 add(Triple(FAV_CAT, "★ Favorilerim", favCount))
-                add(Triple("", "Tüm Kanallar", all.size))
+                add(Triple("", "Tüm Kanallar", pfItems.size))
                 add(Triple(RECENT_CAT, "Son İzlenen", histLive.size))
-                cats.forEach { c -> add(Triple(c.id, c.name, all.count { it.categoryId == c.id })) }
+                pfCats.forEach { c -> add(Triple(c.id, c.name, pfItems.count { it.categoryId == c.id })) }
             }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(entries.size, key = { i -> "k$i-${entries[i].first}" }) { i ->
@@ -197,7 +202,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text((if (selCat == FAV_CAT) "FAVORİLERİM" else if (selCat == RECENT_CAT) "SON İZLENEN" else cats.firstOrNull { it.id == selCat }?.name ?: "TÜM KANALLAR").uppercase(),
+                Text((if (selCat == FAV_CAT) "FAVORİLERİM" else if (selCat == RECENT_CAT) "SON İZLENEN" else pfCats.firstOrNull { it.id == selCat }?.name ?: "TÜM KANALLAR").uppercase(),
                     color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${list.size} kanal", color = Gray2, fontSize = 12.sp)
             }
@@ -231,7 +236,9 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) { Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1, fontSize = 15.sp, modifier = if (wide) Modifier.basicMarquee(initialDelayMillis = 1200, repeatDelayMillis = 2500) else Modifier)
-                            if (Prefs.allPanels(ctx)) Panels.ownerName(ch).takeIf { it.isNotBlank() }?.let { Text(it, color = Gray2, fontSize = 11.sp) } }
+                            if (Prefs.allPanels(ctx)) Panels.ownerName(ch).takeIf { it.isNotBlank() }?.let {
+                                Text(it, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                    modifier = Modifier.padding(top = 2.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) } }
                         TextButton({ Prefs.toggleFavItem(ctx, ch); favIds = Prefs.favIds(ctx) }) {
                             Text(if (fav) "★" else "☆", color = if (fav) Color(0xFFFFD54F) else Gray2, fontSize = 20.sp) }
                     }
@@ -373,7 +380,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 600
     fun openItem(it: StreamItem) { if (kind == StreamKind.SERIES && p != null && p.type == SourceType.XTREAM) series = it else movie = it }
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(170.dp).fillMaxHeight().padding(start = 8.dp, end = 4.dp)) {
+        Column(Modifier.width(if (wide) 230.dp else 172.dp).fillMaxHeight().padding(start = 8.dp, end = 6.dp)) {
             Text(if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER", fontSize = 19.sp, fontWeight = FontWeight.Black,
                 color = Cyan, modifier = Modifier.padding(vertical = 8.dp))
             // telefon: panel seçimi yalnızca filtre (birleştir kapalıysa chip gösterilmez)
@@ -391,12 +398,13 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
                     val label = name.replace(Regex("(?i)^TR/(FILM|DIZI|SERIES|SERI)\\s*[►>»-]+\\s*"), "").trim().ifBlank { name }
                     Surface(color = if (on) Color(0xFF1E5A73) else Color(0xFF262C35), shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { sel = id; q = "" }) {
-                        Row(Modifier.heightIn(min = 50.dp).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (on) Box(Modifier.width(5.dp).height(24.dp).background(Cyan))
-                            Text(label, color = if (on) Cyan else White, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 2,
+                        Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (on) Box(Modifier.width(5.dp).height(26.dp).background(Cyan))
+                            Text(label, color = if (on) Cyan else White, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(start = if (on) 8.dp else 4.dp))
-                            Text(n.toString(), color = if (on) White else Gray2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Text(n.toString(), color = if (on) White else Gray2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -417,7 +425,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val posterH = ((maxHeight - 50.dp) / 2).coerceAtLeast(90.dp)
-            LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 7 else 3), Modifier.fillMaxSize(),
+            LazyVerticalGrid(columns = GridCells.Fixed(if (wide) 6 else 3), Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(filtered.size, key = { i -> "g$i-${filtered[i].id}-${filtered[i].name}" }) { i ->
                     val it = filtered[i]
@@ -429,6 +437,10 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
                             }
                             Text(it.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = White, maxLines = 1,
                                 modifier = Modifier.padding(top = 5.dp).basicMarquee(initialDelayMillis = 800, repeatDelayMillis = 1500))
+                        }
+                        Panels.ownerName(it).takeIf { n -> n.isNotBlank() }?.let { n ->
+                            Text(n, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
                         }
                         if (i < favShown.size && sel != FAV_CAT)
                             Text("★", color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -481,7 +493,13 @@ private fun PhoneSearch(ctx: Context, p: Playlist?, start: StreamKind) {
                         modifier = Modifier.size(46.dp).background(UiTheme.panelSoft, RoundedCornerShape(6.dp)))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) { Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-                        Text(it.kind.name, color = Gray2, fontSize = 11.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(it.kind.name, color = Gray2, fontSize = 11.sp)
+                            Panels.ownerName(it).takeIf { n -> n.isNotBlank() }?.let { n ->
+                                Text(n, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Black,
+                                    modifier = Modifier.padding(start = 6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                            }
+                        } }
                 }
             }
         }
