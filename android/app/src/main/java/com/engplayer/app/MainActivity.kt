@@ -38,8 +38,9 @@ class MainActivity : ComponentActivity() {
                 var activation by remember { mutableStateOf(runCatching<Activation?> {
                     val c0 = this@MainActivity
                     // kapanırken seçili panel → "ana panel" → kayıtlı hesap → ilk hesap (canlı, film, dizi hep bu panelden)
-                    val a2: Activation? = Panels.activationFor(c0, Prefs.livePanel(c0))
-                        ?: Panels.activationFor(c0, Prefs.homeAccount(c0))
+                    // ana panel tanımlıysa HER AÇILIŞTA o; yoksa son seçilen panel
+                    val a2: Activation? = Panels.activationFor(c0, Prefs.homeAccount(c0))
+                        ?: Panels.activationFor(c0, Prefs.livePanel(c0))
                     if (a2 != null) { activatePlaylist(c0, a2); Prefs.setLivePanel(c0, Panels.accountKey(a2)) }
                     a2 ?: Prefs.activation(c0) ?: Prefs.accounts(c0).firstOrNull { it.status == "active" }
                         ?.also { activatePlaylist(c0, it) }
@@ -82,6 +83,7 @@ class MainActivity : ComponentActivity() {
                         clearAccount(this@MainActivity)
                         activation = null
                     }, onSwitch = { a -> Prefs.setAllPanels(this, false); Panels.reset(); Panels.playlistsOf(this); Panels.playlistsOf(this@MainActivity); Prefs.setLivePanel(this, Panels.accountKey(a));
+                            DiskCache.clear(this@MainActivity)
                             LiveCache.save()
                             LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                             activatePlaylist(this@MainActivity, a); activation = a

@@ -314,7 +314,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
     }
     if (Prefs.deviceType(ctx).isBlank()) DeviceTypeDialog { t -> Prefs.setDeviceType(ctx, t) }
     upd?.let { UpdateDialog(it) { upd = null } }
-    if (showChannels && playlist != null) ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }, onDismiss = { showChannels = false }, onPanelSwitch = onSwitch)
+    if (showChannels && playlist != null) key(playlist) { ChannelListDialog(playlist, onPlay = { list, i -> LiveCache.list = list; LiveCache.index = i; playItem(ctx, playlist, list[i], list) }, onDismiss = { showChannels = false }, onPanelSwitch = onSwitch) }
     if (showSearch && playlist != null) SearchDialog(playlist, { showSearch = false }, when (nav) { NavItem.LIVE -> StreamKind.LIVE; NavItem.MOVIES -> StreamKind.MOVIE; NavItem.SERIES -> StreamKind.SERIES; else -> null }, onSwitch)
     pendingOpen?.let { q -> val qp = Panels.resolveAny(ctx, q, playlist)
         if (q.kind == StreamKind.SERIES) SeriesDetail(ctx, qp, q) { pendingOpen = null } else MovieDetail(ctx, qp, q) { pendingOpen = null } }
@@ -679,11 +679,15 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     // favoriler: kayıtlı favori listesinden (afiş/URL korunur); başka panelden eklenmiş favori de görünür ve o panelden açılır
     val favShown = remember(shown, favs, items, pf) { Prefs.favItems(ctx).filter { f -> f.kind == kind &&
             Panels.ownerKey(f).let { k -> pf.isBlank() || k.isBlank() || k == pf } }
-        .map { f -> items.firstOrNull { it.id == f.id && it.kind == f.kind }?.let { it.copy(icon = it.icon.ifBlank { f.icon }, url = it.url.ifBlank { f.url }) } ?: f }
+        // eşleştirme YALNIZ aynı paneldeki öğeyle (başka panelde aynı numaralı içerik olabilir → yanlış dizi açılırdı)
+        .map { f -> val fk = Panels.ownerKey(f)
+            items.firstOrNull { it.id == f.id && it.kind == f.kind && Panels.ownerKey(it).let { k -> fk.isBlank() || k == fk } }
+                ?.let { it.copy(icon = it.icon.ifBlank { f.icon }, url = it.url.ifBlank { f.url }) } ?: f }
         .distinctBy { it.id } }
     // son izlenen film/diziler (en yeni başta, en fazla 30)
     val recentShown = remember(items, pf, selected) { Prefs.history(ctx).filter { it.kind == kind }.let { h ->
-        h.mapNotNull { x -> items.firstOrNull { it.id == x.id } ?: x }.distinctBy { it.id }
+        h.mapNotNull { x -> val xk = Panels.ownerKey(x)
+            items.firstOrNull { it.id == x.id && Panels.ownerKey(it).let { k -> xk.isBlank() || k == xk } } ?: x }.distinctBy { "${Panels.ownerKey(it)}-${it.id}" }
             .filter { pf.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } }.take(30) } }
     val filtered = remember(shown, favShown, selected, recentShown) {
         when (selected) {
@@ -725,6 +729,10 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 itemsIndexed(filtered, key = { i, it -> "${it.id}-${it.url}-$i" }) { i, item ->
                     Box {
                         PosterCard(item, { pick(item) }, posterHeight = ph2)
+                        val pn = Panels.ownerName(item)
+                        if (pn.isNotBlank()) Text("● " + pn, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(UiTheme.panelSoft, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                         if (i < favShown.size && selected != FAV_CAT)
                             Text("★ Favoriler", color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
@@ -1247,8 +1255,8 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(it.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
-                                    Text(if (it.kind == StreamKind.LIVE) "Kanal" else if (it.kind == StreamKind.SERIES) "Dizi" else "Film",
-                                        color = Cyan, fontSize = 12.sp)
+                                    Text((if (it.kind == StreamKind.LIVE) "Kanal" else if (it.kind == StreamKind.SERIES) "Dizi" else "Film") +
+                                        Panels.ownerName(it).let { pn -> if (pn.isBlank()) "" else " · $pn" }, color = Cyan, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -1266,7 +1274,10 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
                                 AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(UiTheme.panelSoft))
                                 Spacer(Modifier.width(10.dp))
-                                Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                                Column {
+                                    Text(ch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                                    Text("Kanal" + Panels.ownerName(ch).let { pn -> if (pn.isBlank()) "" else " · $pn" }, color = Cyan, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -1279,7 +1290,12 @@ fun HistoryScreen(p: Playlist, onSwitch: (Activation) -> Unit = {}) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed(vods, key = { _, it -> "v${it.kind}${it.id}" }) { _, it ->
                         Column(Modifier.width(150.dp)) {
-                            PosterCard(it, { pick(it) })
+                            Box {
+                                PosterCard(it, { pick(it) })
+                                val pn = Panels.ownerName(it)
+                                if (pn.isNotBlank()) Text("● " + pn, color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(UiTheme.panelSoft, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
                             ActionButton("× Kaldır", { Prefs.removeHistory(ctx, "${it.kind.name}|${it.id}"); items = Prefs.history(ctx) }, Modifier.fillMaxWidth())
                         }
                     }
