@@ -1395,6 +1395,22 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                     ?: Panels.map[mk0]?.let { Panels.shortName(it) }
                 Text("Ana panel (açılışta bu gelir): " + (mn ?: "Hesaplarım'da seçin"), color = Gray2, fontSize = 14.sp, modifier = Modifier.padding(vertical = 6.dp))
             }
+            var showCrash by remember { mutableStateOf(false) }
+            var crashTxt by remember { mutableStateOf("") }
+            ActionButton("Hata kaydını göster (uygulama çöküyorsa)", {
+                crashTxt = runCatching { java.io.File(ctx.filesDir, "crash.txt").takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
+                if (crashTxt.isBlank()) crashTxt = "Hata kaydı yok (son açılışta çökmedi)."
+                showCrash = true
+            }, Modifier.fillMaxWidth())
+            if (showCrash) Dialog(onDismissRequest = { showCrash = false }) {
+                Surface(color = SheetBg, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(.8f)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Hata kaydı", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(crashTxt, fontSize = 12.sp, color = White, modifier = Modifier.padding(vertical = 8.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()))
+                        ActionButton("Kapat", { showCrash = false })
+                    }
+                }
+            }
             ActionButton("Panelleri birleştir: " + if (allP) "AÇIK" else "KAPALI", {
                 val n = !allP; allP = n; Prefs.setAllPanels(ctx, n); Panels.reset()
                 LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = ""
