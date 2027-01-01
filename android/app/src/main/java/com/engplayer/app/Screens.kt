@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -80,10 +79,6 @@ fun PosterCard(item: StreamItem, onClick: () -> Unit, requester: FocusRequester?
                 modifier = (if (posterHeight != null) Modifier.fillMaxWidth().height(posterHeight) else Modifier.fillMaxWidth().aspectRatio(.68f)).background(UiTheme.panelSoft))
             Text(item.name, modifier = Modifier.padding(if (posterHeight != null) 4.dp else 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            val pn = Panels.ownerName(item)
-            if (pn.isNotBlank()) Text("● " + pn, color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = if (posterHeight != null) 4.dp else 10.dp).padding(bottom = 4.dp))
         }
     }
 }
@@ -99,14 +94,11 @@ fun ExitDialog(onCancel: () -> Unit, onExit: () -> Unit) {
 fun BrandedTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, password: Boolean = false, requester: FocusRequester? = null, placeholder: String = "") {
     // Şifre ilk başta açık gelir; göz simgesiyle gizlenip gösterilebilir.
     var show by remember { mutableStateOf(true) }
-    val fm = androidx.compose.ui.platform.LocalFocusManager.current
     OutlinedTextField(value, onChange, label = { Text(label) }, placeholder = if (placeholder.isNotBlank()) { { Text(placeholder) } } else null, singleLine = true,
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
         trailingIcon = if (password && BuildConfig.PHONE) ({ Text(if (show) "\uD83D\uDC41 Gizle" else "\uD83D\uDC40 Göster", color = com.engplayer.app.Cyan, modifier = Modifier.clickable { show = !show }) }) else null,
-        modifier = modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-            .onPreviewKeyEvent { e -> val nk = e.nativeKeyEvent
-                if (nk.action == android.view.KeyEvent.ACTION_DOWN && (nk.keyCode == android.view.KeyEvent.KEYCODE_BACK || nk.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE)) { fm.clearFocus(); true } else false })
+        modifier = modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier))
 }
 
 @Composable
