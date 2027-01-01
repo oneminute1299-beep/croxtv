@@ -219,12 +219,13 @@ fun PlayerScreen(
     // kanal değişince (CH+/- ya da seçim) hızlı panel ve liste kapanır
     LaunchedEffect(ui.curIndex) { ui.quickPanel = false }
     // her basışta süre baştan başlar; 5 sn tuşa basılmazsa gizlenir
-    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, PlayAct.tick, showSubMenu, showTrackMenu, ui.channelMenuFor) {
+    LaunchedEffect(ui.showControls, ui.overlay, focusedKey, ui.infoOnly, PlayAct.tick, showSubMenu, showTrackMenu, ui.channelMenuFor, ui.lastAct) {
         if (ui.showControls && !ui.overlay && !ui.infoOnly && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) {
             // canlıda alt buton geri tuşuna basılana kadar açık kalır
             if (live) return@LaunchedEffect
-            delay(15000)
-            if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) ui.showControls = false
+            // film/dizi: her sarmadan sonra süre yenilenir, 12 sn sonra alt butonlar + sarma butonları kapanır
+            delay(12000)
+            if (!ui.overlay && !showSubMenu && !showTrackMenu && ui.channelMenuFor == null) { ui.showControls = false; ui.barFocused = false }
         }
     }
     // kanal değişince çıkan kanal adı çubuğu: her kanal değişiminde sıfırdan 4 sn sonra kaybolur

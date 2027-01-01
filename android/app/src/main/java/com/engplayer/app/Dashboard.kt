@@ -1,4 +1,5 @@
 package com.engplayer.app
+import androidx.compose.ui.input.key.onKeyEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -1080,6 +1081,7 @@ private fun MiniBtn(text: String, onClick: () -> Unit, requester: FocusRequester
 
 @Composable
 fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () -> Unit) {
+    var epMenu by remember { mutableStateOf<Pair<String, String>?>(null) }
     var seasons by remember { mutableStateOf<List<Season>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -1090,16 +1092,29 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     var showFull by remember { mutableStateOf(false) }
     var seasonOpen by remember { mutableStateOf(true) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(retry) {
+    // Son izlenenlerdeki "Dizi • 3. Sezon 2. Bölüm" kaydı açılırsa: asıl diziyi bul, o sezonu seç
+    var sr by remember(series.id) { mutableStateOf(series) }
+    var wantSeason by remember(series.id) { mutableIntStateOf(0) }
+    LaunchedEffect(series.id) {
+        if (series.categoryId == "ep" || series.name.contains(" • ")) {
+            val base = series.name.substringBefore(" • ").trim()
+            wantSeason = Regex("(\\d+)\\. Sezon").find(series.name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val all = runCatching { Panels.rawItems(ctx, p, StreamKind.SERIES) }.getOrDefault(emptyList())
+            val ok = Panels.ownerKey(series)
+            all.firstOrNull { it.name.trim().equals(base, true) && (ok.isBlank() || Panels.ownerKey(it).let { k -> k.isBlank() || k == ok }) }?.let { sr = it }
+        }
+    }
+    LaunchedEffect(retry, sr.id) {
         loading = true; error = ""
+        val psr = sr
         runCatching {
             coroutineScope {
-                val m = async { if (p.type == SourceType.XTREAM) runCatching { XtreamClient(p).seriesMeta(series.id) }.getOrDefault(emptyMap()) else emptyMap() }
-                val s = async { Repo.seriesInfo(p, series) }
+                val m = async { if (p.type == SourceType.XTREAM) runCatching { XtreamClient(p).seriesMeta(sr.id) }.getOrDefault(emptyMap()) else emptyMap() }
+                val s = async { Repo.seriesInfo(p, psr) }
                 info = m.await(); s.await()
             }
         }.onSuccess {
-            seasons = it; season = it.firstOrNull()?.number ?: 1
+            seasons = it; season = it.firstOrNull { s -> s.number == wantSeason }?.number ?: it.firstOrNull()?.number ?: 1
         }.onFailure { error = Panels.shortName(p) + " paneli: " + (it.message ?: "Bölümler yüklenemedi") }
         loading = false
         runCatching { first.requestFocus() }
@@ -1109,7 +1124,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
         Surface(color = SheetBg, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sr.name.substringBefore(" • ").trim(), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(12.dp))
                     Text("● " + Panels.shortName(p), color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
                         modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
@@ -1120,7 +1135,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                     Column(Modifier.width(520.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         // afiş dikey (film kapağı) oranında: yüz/başlık kesilmeden görünür
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: series.icon, contentDescription = series.name,
+                            AsyncImage(model = info["cover"]?.takeIf { it.isNotBlank() } ?: sr.icon, contentDescription = sr.name,
                                 contentScale = ContentScale.Fit, modifier = Modifier.width(250.dp).aspectRatio(.68f).clip(RoundedCornerShape(10.dp)).background(UiTheme.panelSoft))
                         }
                         val sub = listOfNotNull(info["releasedate"], info["genre"], info["rating"]?.let { "★ $it" }).filter { it.isNotBlank() }
@@ -1175,20 +1190,28 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         LazyVerticalGrid(columns = GridCells.Adaptive(200.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
                             items(curEps, key = { "${it.season}-${it.id}-${it.ep}" }) { ep ->
-                                val epItem = StreamItem(ep.id, "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm", ep.icon.ifBlank { series.icon },
+                                val epItem = StreamItem(ep.id, "${sr.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm", ep.icon.ifBlank { sr.icon },
                                     categoryId = "ep", kind = StreamKind.MOVIE)
                                 val epPos = Prefs.resumePos(ctx, epItem)
+                                val epTitle = "${sr.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm"
+                                val epUrl = UrlBuilder.series(p, ep)
+                                val holdEp = Modifier.fillMaxWidth().onKeyEvent { e ->
+                                    if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && e.nativeKeyEvent.repeatCount >= 2 &&
+                                        e.nativeKeyEvent.keyCode in setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER)) {
+                                        epMenu = epUrl to epTitle; true
+                                    } else false
+                                }
                                 FocusCard({
                                     ctx.startActivity(Intent(ctx, PlayerActivity::class.java)
                                         .putExtra("startMs", epPos)
                                         .putExtra("epKindId", epItem.id).putExtra("epName", epItem.name).putExtra("epIcon", epItem.icon)
                                         .putExtra("url", UrlBuilder.series(p, ep))
                                         .putExtra("urlA", UrlBuilder.seriesExt(p, ep, "m3u8")).putExtra("urlB", UrlBuilder.seriesExt(p, ep, "mp4")).putExtra("urlC", UrlBuilder.seriesExt(p, ep, "mkv"))
-                                        .putExtra("title", "${series.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
-                                        .putExtra("logo", ep.icon.ifBlank { series.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
+                                        .putExtra("title", "${sr.name} • ${ep.season}. Sezon ${ep.ep}. Bölüm")
+                                        .putExtra("logo", ep.icon.ifBlank { sr.icon }).putExtra("live", false).putExtra("category", "Dizi bölümü")
                                         .putExtra("kind", StreamKind.SERIES.name).putExtra("streamItemId", ep.id)
                                         .putExtra("xtream", true).putExtra("epgServer", p.server).putExtra("epgUser", p.username).putExtra("epgPass", p.password))
-                                }) { Column(Modifier.padding(12.dp)) {
+                                }, holdEp) { Column(Modifier.padding(12.dp)) {
                                     Text("${ep.season}. Sezon • ${ep.ep}. Bölüm", color = Cyan, fontSize = 13.sp)
                                     Text(ep.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(top = 6.dp))
@@ -1198,6 +1221,21 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                             }
                         }
                     }
+                        epMenu?.let { (u, t) ->
+                            val mFirst = remember { FocusRequester() }
+                            LaunchedEffect(Unit) { delay(150); runCatching { mFirst.requestFocus() } }
+                            Dialog(onDismissRequest = { epMenu = null }) {
+                                Surface(color = SheetBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(min = 320.dp, max = 560.dp)) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(t, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text("Nasıl açılsın?", color = Gray2, fontSize = 14.sp)
+                                        ActionButton("▶ Uygulamanın oynatıcısında izle", { epMenu = null }, Modifier.fillMaxWidth(), mFirst)
+                                        ActionButton("Harici oynatıcı (VLC vb.)", { epMenu = null; playExternal(ctx, u, t) }, Modifier.fillMaxWidth())
+                                        ActionButton("Kapat", { epMenu = null }, Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                        }
                 }
             }
         }
