@@ -602,6 +602,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
     var movie by remember { mutableStateOf<StreamItem?>(null) }
     var series by remember { mutableStateOf<StreamItem?>(null) }
     val first = remember { FocusRequester() }
+    var fixedOnce by remember(kind) { mutableStateOf(false) }
     LaunchedEffect(kind, retry) {
         loading = true; error = ""
         runCatching {
@@ -611,6 +612,12 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 val c = async { if (allP) Panels.categories(ctx, p, kind) else Repo.categories(p, kind) }
                 val a = async { if (allP) Panels.rawItems(ctx, p, kind) else kindItems(p, kind, ctx) }
                 categories = if (allP) c.await() else applyCatPrefs(ctx, kind, c.await()); items = a.await()
+                // birleştir açık ama liste tek panelden gelmiş (eski önbellek): at, ağdan yeniden çek
+                if (allP && !fixedOnce && items.isNotEmpty() && Panels.map.size > 1 &&
+                    items.map { Panels.ownerKey(it) }.filter { it.isNotBlank() }.distinct().size < 2) {
+                    fixedOnce = true; Panels.invalidate(kind); LiveCache.cats = emptyList()
+                    categories = Panels.categories(ctx, p, kind); items = Panels.rawItems(ctx, p, kind)
+                }
             }
         }.onFailure { error = Panels.shortName(p) + " paneli: " + (it.message ?: "İçerik yüklenemedi") }
         loading = false

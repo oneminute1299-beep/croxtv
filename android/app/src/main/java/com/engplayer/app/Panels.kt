@@ -200,5 +200,8 @@ object Panels {
         if (all.isNotEmpty()) { LiveCache.save(); DiskCache.saveItems(ctx, "PK2:items:LIVE", all); DiskCache.saveCats(ctx, "PK2:cats:LIVE", cats) }
     }
 
+    /** Önbelleği atlayıp birleşik film/dizi listesini ağdan yeniden çeker. */
+    fun invalidate(kind: StreamKind) { Cache.data.remove("PK2:items:${kind.name}"); Cache.data.remove("PK2:cats:${kind.name}") }
+
     fun reset() { map = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") || it.startsWith("PK2:") }.forEach { Cache.data.remove(it) } }
 }
