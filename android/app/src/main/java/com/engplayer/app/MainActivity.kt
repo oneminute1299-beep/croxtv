@@ -39,12 +39,11 @@ class MainActivity : ComponentActivity() {
                     val cur = Prefs.activation(this@MainActivity)
                         ?: Prefs.accounts(this@MainActivity).firstOrNull { it.status == "active" }
                             ?.also { activatePlaylist(this@MainActivity, it) }
-                    // canlıda kapanırken seçili olan panel, açılışta aktif hesap olur (liste oradan gelir)
-                    val lk = Prefs.livePanel(this@MainActivity)
-                    val a2 = Panels.activationFor(this@MainActivity, lk)
-                    if (cur != null && a2 != null && cur.status == "active" && Panels.accountKey(cur) != Panels.accountKey(a2)) {
-                        activatePlaylist(this@MainActivity, a2); a2
-                    } else cur
+                    // açılışta: Hesaplarım'da en son seçilen hesap → yoksa canlıda kapanırken seçili panel
+                    val c0 = this@MainActivity
+                    val a2 = Panels.activationFor(c0, Prefs.bootKey(c0))
+                        ?: Panels.activationFor(c0, Prefs.livePanel(c0))
+                    if (a2 != null && a2.status == "active") { activatePlaylist(c0, a2); a2 } else cur
                 }) }
                 var branding by remember { mutableStateOf(Branding()) }
                 LaunchedEffect(Unit) { branding = BrandingLoader.load(this@MainActivity) }
@@ -69,18 +68,20 @@ class MainActivity : ComponentActivity() {
                 }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
                     key(activation!!.username, activation!!.server, activation!!.url) {
-                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset(); Panels.playlistsOf(this); Panels.playlistsOf(this@MainActivity); Prefs.setLivePanel(this, Panels.accountKey(a)); DiskCache.clear(this@MainActivity);
+                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset(); Panels.playlistsOf(this); Panels.playlistsOf(this@MainActivity); Prefs.setLivePanel(this, Panels.accountKey(a)); Prefs.setBootKey(this, Panels.accountKey(a)); DiskCache.clear(this@MainActivity);
                                 LiveCache.save(); LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                                 activatePlaylist(this@MainActivity, a); activation = a },
                             onLogout = { Prefs.removeAccount(this@MainActivity, activation!!); clearAccount(this@MainActivity); DiskCache.clear(this@MainActivity); activation = null },
                             onAddAccount = { clearAccount(this@MainActivity); activation = null })
-                        else DashboardScreen(branding, activation!!, {
+                        else DashboardScreen(branding, activation!!, onAdded = { a -> Panels.reset(); Panels.playlistsOf(this@MainActivity); Prefs.setLivePanel(this, Panels.accountKey(a));
+                                LiveCache.save(); LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
+                                activatePlaylist(this@MainActivity, a); activation = a }, onLogout = {
                             clearAccount(this@MainActivity)
                             activation = null
-                        }, { finishAffinity() }, onAddAccount = {
+                        }, onExit = { finishAffinity() }, onAddAccount = {
                         clearAccount(this@MainActivity)
                         activation = null
-                    }, onSwitch = { a -> Prefs.setAllPanels(this, false); Panels.reset(); Panels.playlistsOf(this); Panels.playlistsOf(this@MainActivity); Prefs.setLivePanel(this, Panels.accountKey(a));
+                    }, onSwitch = { a -> Panels.reset(); Panels.playlistsOf(this@MainActivity); Prefs.setLivePanel(this, Panels.accountKey(a)); Prefs.setBootKey(this, Panels.accountKey(a));
                             LiveCache.save()
                             LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                             activatePlaylist(this@MainActivity, a); activation = a

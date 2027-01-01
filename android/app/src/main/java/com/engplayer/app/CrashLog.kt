@@ -13,6 +13,7 @@ class CroxtvApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        runCatching { Prefs.initAllPanels(this) }
     }
 }
 

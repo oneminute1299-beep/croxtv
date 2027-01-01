@@ -247,6 +247,14 @@ object Prefs {
     fun subApiKey(ctx: Context): String = p(ctx).getString("sub_key", "") ?: ""
     fun setSubApiKey(ctx: Context, v: String) = p(ctx).edit().putString("sub_key", v.trim()).apply()
     fun allPanels(ctx: Context): Boolean = p(ctx).getBoolean("all_panels", true)
+    /** v1.95: bir kez varsayılan AÇIK yapılır (eski "kapalı" kaydı yok sayılır); sonra Ayarlar'dan kapatılabilir. */
+    fun initAllPanels(ctx: Context) = runCatching {
+        val sp = p(ctx)
+        if (!sp.getBoolean("all_panels_v95", false)) { sp.edit().putBoolean("all_panels", true).putBoolean("all_panels_v95", true).apply() }
+    }.getOrNull()
+    /** Kullanıcının Hesaplarım'dan en son seçtiği hesap (açılışta bu gelir). */
+    fun bootKey(ctx: Context): String = p(ctx).getString("boot_key", "") ?: ""
+    fun setBootKey(ctx: Context, k: String) = p(ctx).edit().putString("boot_key", k).apply()
     /** Canlıda son seçilen panel (açılışta aynı panelde kalır). */
     fun livePanel(ctx: Context): String = p(ctx).getString("livePanel", "") ?: ""
     fun setLivePanel(ctx: Context, k: String) = p(ctx).edit().putString("livePanel", k).apply()

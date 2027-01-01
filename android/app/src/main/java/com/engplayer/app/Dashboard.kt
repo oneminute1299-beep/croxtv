@@ -123,7 +123,7 @@ enum class NavItem(val label: String) {
 /* ---------- ana ekran ---------- */
 
 @Composable
-fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit, onSwitch: (Activation) -> Unit = {}, onAddAccount: () -> Unit = onLogout) {
+fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> Unit, onExit: () -> Unit, onSwitch: (Activation) -> Unit = {}, onAddAccount: () -> Unit = onLogout, onAdded: ((Activation) -> Unit)? = null) {
     val ctx = LocalContext.current
     val playlist = remember { Session.playlist ?: Prefs.playlists(ctx).firstOrNull() }
     var nav by remember { mutableStateOf(NavItem.LIVE) }
@@ -242,7 +242,8 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                 NavItem.SERIES -> CatalogScreen(playlist, StreamKind.SERIES, onSwitch) { nav = NavItem.LIVE }
                 NavItem.ACCOUNTS -> if (addKey > 0) key(addKey) {
                     AddAccountScreen({ addKey = 0 }) { a ->
-                        if (a != activation) onSwitch(a)
+                        // yeni hesap hemen açılır ama açılış hesabı (son seçilen) değişmez
+                        if (a != activation) { onAdded?.invoke(a) ?: onSwitch(a) }
                     }
                 } else AccountsScreen(activation, onSwitch, { addKey++ })
                 NavItem.HISTORY -> HistoryScreen(playlist)
@@ -297,7 +298,7 @@ private fun HomeRows(p: Playlist, onOpenChannels: () -> Unit, onPlayLive: () -> 
                 val s = async { Panels.items(ctx, p, StreamKind.SERIES) }
                 movies = m.await().sortedByDescending { it.id }.take(20); series = s.await().sortedByDescending { it.id }.take(20)
             }
-        }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
+        }.onFailure { error = Panels.shortName(p) + " paneli: " + (it.message ?: "İçerik yüklenemedi") }
         loading = false
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -410,7 +411,8 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selCat = "" })
+                    if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selCat = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { a ->
+                        Prefs.setLivePanel(ctx, k); Prefs.setBootKey(ctx, Panels.accountKey(a)) } })
                     Text("Kanallar (${filtered.size})  ·  OK: ön izle  ·  2. OK: tam ekran", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
                     if (loading) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(10.dp)); Text("Kanallar yükleniyor…") }
                     else if (LiveCache.all.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Text("Kanallar yüklenemedi", color = Accent, modifier = Modifier.weight(1f)); ActionButton("Tekrar Dene", { retry++ }) }
@@ -603,7 +605,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 val a = async { kindItems(p, kind, ctx) }
                 categories = applyCatPrefs(ctx, kind, c.await()); items = a.await()
             }
-        }.onFailure { error = it.message ?: "İçerik yüklenemedi" }
+        }.onFailure { error = Panels.shortName(p) + " paneli: " + (it.message ?: "İçerik yüklenemedi") }
         loading = false
         runCatching { first.requestFocus() }
     }
@@ -646,7 +648,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                     modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 8.dp))
                 ActionButton("← Geri", onBack)
             }
-            if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selected = "" })
+            if (Prefs.allPanels(ctx)) PanelChips(pf, { k -> pf = k; selected = ""; if (k.isNotBlank() && k != Panels.key(p)) Panels.activationFor(ctx, k)?.let { a ->
+                        Prefs.setLivePanel(ctx, k); Prefs.setBootKey(ctx, Panels.accountKey(a)) } })
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = Cyan); Spacer(Modifier.width(12.dp)); Text("İçerik yükleniyor… (büyük listeler 30–60 sn sürebilir)")
             }
@@ -660,9 +663,21 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 itemsIndexed(filtered, key = { i, it -> "${it.id}-${it.url}-$i" }) { i, item ->
                     Box {
                         PosterCard(item, { if (kind == StreamKind.SERIES && p.type == SourceType.XTREAM) series = item else movie = item }, posterHeight = ph2)
+                        val pn0 = Panels.ownerName(item)
+                        val pk0 = Panels.ownerKey(item)
+                        if (pn0.isNotBlank()) Text("● " + pn0, color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                         if (i < favShown.size && selected != FAV_CAT)
                             Text("★ Favoriler", color = UiTheme.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                        if (pk0.isNotBlank() && pn0.isNotBlank() && pk0 != Panels.key(p))
+                            FocusCard({ pf = pk0; selected = ""; Panels.activationFor(ctx, pk0)?.let { a0 ->
+                                            Prefs.setLivePanel(ctx, pk0); Prefs.setBootKey(ctx, Panels.accountKey(a0)) } },
+                                Modifier.align(Alignment.TopEnd).padding(6.dp), null, RoundedCornerShape(6.dp)) {
+                                Text("➜ " + pn0, color = UiTheme.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.background(Cyan, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
                     }
                 }
             }
@@ -745,7 +760,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                                     modifier = Modifier.size(38.dp).clip(RoundedCornerShape(4.dp)))
                                 Spacer(Modifier.width(10.dp))
                                 Text(item.name, color = White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
+                                Text(Panels.ownerName(item).let { pn -> if (pn.isBlank()) "" else "$pn · " } + when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
                                     color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -1042,7 +1057,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
             }
         }.onSuccess {
             seasons = it; season = it.firstOrNull()?.number ?: 1
-        }.onFailure { error = it.message ?: "Bölümler yüklenemedi" }
+        }.onFailure { error = Panels.shortName(p) + " paneli: " + (it.message ?: "Bölümler yüklenemedi") }
         loading = false
         runCatching { first.requestFocus() }
     }
