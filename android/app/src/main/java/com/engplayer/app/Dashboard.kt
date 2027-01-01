@@ -449,7 +449,12 @@ private fun CatRow(name: String, id: String, selected: String, onClick: () -> Un
         Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected == id) Box(Modifier.width(3.dp).height(20.dp).background(Cyan))
             Spacer(Modifier.width(9.dp))
-            Text(name, maxLines = 1, color = if (selected == id) Cyan else White, fontSize = 15.sp,
+            val pnC = Panels.ownerShortCat(id)
+            val disp = if (pnC.isNotBlank() && name.startsWith(pnC + " · ")) name.removePrefix(pnC + " · ") else name
+            if (pnC.isNotBlank()) Text(pnC, color = UiTheme.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                modifier = Modifier.background(Cyan, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(disp, maxLines = 1, color = if (selected == id) Cyan else White, fontSize = 15.sp,
                 modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
             if (count >= 0) Text(count.toString(), color = if (selected == id) Cyan else Color(0xFF9AA4B2), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 6.dp))
@@ -632,6 +637,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
             else -> favShown + shown.filterNot { "${it.kind}-${it.id}" in favs }
         }
     }
+    val cntShown = remember(shown) { shown.groupingBy { it.categoryId }.eachCount() }
+    val catsShown = remember(categories, pf, cntShown) { categories.filter { Panels.ownerKeyCat(it.id).let { k -> (pf.isBlank() || k.isBlank() || k == pf) && (k.isBlank() || (cntShown[it.id] ?: 0) > 0) } } }
     val title = if (kind == StreamKind.MOVIE) "FİLMLER" else "DİZİLER"
     val catW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -641,8 +648,7 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onSwitch: (Activation) -> Unit 
                 item { CatRow("★ Favorilerim (${favShown.size})", FAV_CAT, selected, { selected = FAV_CAT }, first) }
                 item { CatRow("⟲ Son İzlenenler (${recentShown.size})", RECENT_CAT, selected, { selected = RECENT_CAT }) }
                 item { CatRow("Tümü", "", selected, { selected = "" }, null, shown.size) }
-                val catsShown = if (pf.isBlank()) categories else categories.filter { Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf } }
-                items(catsShown, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }, null, shown.count { it.categoryId == c.id }) }
+                items(catsShown, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }, null, cntShown[c.id] ?: 0) }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {

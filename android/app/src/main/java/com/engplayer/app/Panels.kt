@@ -121,6 +121,9 @@ object Panels {
 
     fun ownerKeyCat(catId: String): String = parseTag(catId)?.first ?: ""
 
+    /** Kategori id'sinin geldiği panelin kısa adı (birleşik değilse boş). */
+    fun ownerShortCat(catId: String): String = parseTag(catId)?.first?.let { k -> map[k]?.let { shortName(it) } } ?: ""
+
     fun untag(catId: String): String = parseTag(catId)?.second ?: catId
 
     /** Birleşik öğenin ait olduğu panel; değilse yedek panel. */
