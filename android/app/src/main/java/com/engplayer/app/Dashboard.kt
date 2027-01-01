@@ -194,7 +194,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
         Column(Modifier.width(menuW).fillMaxHeight().background(Color(0xFF14181E)).padding(horizontal = 14.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp, bottom = 26.dp)) {
                 Logo(branding, 46.dp); Spacer(Modifier.width(10.dp))
-                Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 21.sp, color = Color.White)
+                Text(branding.appName, fontWeight = FontWeight.Black, fontSize = 21.sp, color = White)
             }
             NavItem.entries.forEachIndexed { i, item ->
                 key(item) {
@@ -214,7 +214,7 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
                                 NavItem.SETTINGS -> Icons.Filled.Settings; NavItem.EXIT -> Icons.Filled.ExitToApp
                             }, null, tint = if (nav == item) Cyan else Color.LightGray)
                             Spacer(Modifier.width(12.dp))
-                            Text(item.label, color = if (nav == item) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                            Text(item.label, color = if (nav == item) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -228,10 +228,10 @@ fun DashboardScreen(branding: Branding, activation: Activation, onLogout: () -> 
         // SAĞ İÇERİK
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (welcome.isNotBlank()) welcome else "Hoş geldiniz", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                Text(if (welcome.isNotBlank()) welcome else "Hoş geldiniz", color = White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f))
                 if (playlist != null) ActionButton("🔍 Ara", { showSearch = true }, modifier = Modifier.padding(end = 14.dp))
-                Text(clockText(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
+                Text(clockText(), color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 14.dp))
                 Text(dateText(), color = Color.LightGray, fontSize = 16.sp)
             }
             when (nav) {
@@ -399,10 +399,12 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
         Surface(color = BgDark, shape = RoundedCornerShape(14.dp), modifier = Modifier.size((dmD.widthPixels / dmD.density).dp, (dmD.heightPixels / dmD.density).dp)) {
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 5.2f).dp.coerceIn(150.dp, 230.dp)).fillMaxHeight()) {
+                    val baseP = remember(LiveCache.all, pf) { LiveCache.all.filter { pf.isBlank() || Panels.ownerKey(it) == pf } }
+                    val cnt = remember(baseP) { baseP.groupingBy { it.categoryId }.eachCount() }
                     Text("Kategoriler", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item { CatRow("Tüm Kanallar", "", selCat, { selCat = "" }) }
-                        items(LiveCache.cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }) }
+                        item { CatRow("Tüm Kanallar", "", selCat, { selCat = "" }, null, baseP.size) }
+                        items(LiveCache.cats, key = { it.id }) { c -> CatRow(c.name, c.id, selCat, { selCat = c.id }, null, cnt[Panels.untag(c.id)] ?: 0) }
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -421,7 +423,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
                                     Spacer(Modifier.width(10.dp))
                                     Text(if (ParentalLock.isLocked(ch)) "🔒 " + ch.name else ch.name, maxLines = 1,
                                         modifier = if (previewIdx == i || mf) Modifier.weight(1f).basicMarquee(initialDelayMillis = 600, repeatDelayMillis = 1800) else Modifier.weight(1f),
-                                        color = if (previewIdx == i) Cyan else Color.White, fontSize = 15.sp)
+                                        color = if (previewIdx == i) Cyan else White, fontSize = 15.sp)
                                 }
                             }
                         }
@@ -438,13 +440,15 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
 }
 
 @Composable
-private fun CatRow(name: String, id: String, selected: String, onClick: () -> Unit, requester: FocusRequester? = null) {
+private fun CatRow(name: String, id: String, selected: String, onClick: () -> Unit, requester: FocusRequester? = null, count: Int = -1) {
     FocusCard(onClick, Modifier.fillMaxWidth(), requester, RoundedCornerShape(6.dp)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selected == id) Box(Modifier.width(3.dp).height(20.dp).background(Cyan))
             Spacer(Modifier.width(9.dp))
-            Text(name, maxLines = 1, color = if (selected == id) Cyan else Color.White, fontSize = 15.sp,
+            Text(name, maxLines = 1, color = if (selected == id) Cyan else White, fontSize = 15.sp,
                 modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
+            if (count >= 0) Text(count.toString(), color = if (selected == id) Cyan else Color(0xFF9AA4B2), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -486,7 +490,8 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
             volume = if (Prefs.previewSound(ctx)) 1f else 0f; repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(android.net.Uri.EMPTY)); clearMediaItems()
             // küçük önizleme penceresi: en fazla 720p (kasmasın)
-            runCatching { trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build() }
+            // TV box: önizleme penceresi, kategorilerde gezinirken kasmaması için 540p
+            runCatching { trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(960, 540).setMaxVideoFrameRate(30).build() }
         }
     }
     var retry by remember { mutableIntStateOf(0) }
@@ -515,7 +520,7 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         delay(250) // hızlı geçişte yalnız son seçilen kanal hazırlanır
         val u = curUrl
         if (retry == 0 && PlayerHandoff.mediaId(player) == u && player.playbackState != androidx.media3.common.Player.STATE_IDLE) {
-            runCatching { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).build() }
+            runCatching { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(960, 540).setMaxVideoFrameRate(30).build() }
             player.volume = if (Prefs.previewSound(ctx)) 1f else 0f; player.playWhenReady = true; return@LaunchedEffect
         }
         runCatching {
@@ -536,11 +541,11 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
             AndroidView(factory = { v -> (android.view.LayoutInflater.from(v).inflate(R.layout.pv_texture, null) as PlayerView).apply { useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT } },
                 update = { if (it.player !== player) it.player = player }, modifier = Modifier.fillMaxSize())
-            Text("%03d".format(number), color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            Text("%03d".format(number), color = White, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(model = ch.icon, contentDescription = ch.name, contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(40.dp, 30.dp).clip(RoundedCornerShape(4.dp)).background(Color.White))
+                    modifier = Modifier.size(40.dp, 30.dp).clip(RoundedCornerShape(4.dp)).background(White))
                 Spacer(Modifier.width(10.dp))
                 Text(ch.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 900, repeatDelayMillis = 2200))
@@ -556,7 +561,7 @@ internal fun PreviewPane(p: Playlist, ch: StreamItem?, number: Int, total: Int, 
                 val now = runCatching { val st = e.start.trim().toLong(); System.currentTimeMillis() / 1000 in st..(e.end.trim().toLongOrNull() ?: st) }.getOrDefault(false)
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
                     Text(clockOf(e.start), color = if (now) Cyan else Color.LightGray, fontSize = 14.sp, modifier = Modifier.width(52.dp))
-                    Text(e.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) Color.White else Color(0xFFDDDDDD),
+                    Text(e.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (now) White else Color(0xFFDDDDDD),
                         fontWeight = if (now) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
                     if (now) Text("ŞİMDİ", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(Cyan, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
@@ -579,7 +584,9 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
     var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var items by remember { mutableStateOf<List<StreamItem>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
-    var pf by remember { mutableStateOf("") }
+    // panel seçimi canlı ile ortak: açılışta aynı panel
+    var pf by remember { mutableStateOf(Prefs.livePanel(ctx).takeIf { Panels.map.containsKey(it) } ?: "") }
+    LaunchedEffect(pf) { Prefs.setLivePanel(ctx, pf) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
@@ -623,8 +630,8 @@ fun CatalogScreen(p: Playlist, kind: StreamKind, onBack: () -> Unit = {}) {
             LazyColumn(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item { CatRow("★ Favorilerim (${favShown.size})", FAV_CAT, selected, { selected = FAV_CAT }, first) }
                 item { CatRow("⟲ Son İzlenenler (${recentShown.size})", RECENT_CAT, selected, { selected = RECENT_CAT }) }
-                item { CatRow("Tümü", "", selected, { selected = "" }) }
-                items(categories, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }) }
+                item { CatRow("Tümü", "", selected, { selected = "" }, null, shown.size) }
+                items(categories, key = { it.id }) { c -> CatRow(c.name, c.id, selected, { selected = c.id }, null, shown.count { it.categoryId == c.id }) }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -731,7 +738,7 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                                 if (item.icon.isNotBlank()) AsyncImage(model = item.icon, contentDescription = null,
                                     modifier = Modifier.size(38.dp).clip(RoundedCornerShape(4.dp)))
                                 Spacer(Modifier.width(10.dp))
-                                Text(item.name, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(item.name, color = White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Text(when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
                                     color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
@@ -856,7 +863,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (allP) "[X] " else "[ ] ", color = if (allP) Cyan else Color.Gray, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Column {
-                    Text("Tüm panelleri birleştir", color = if (allP) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tüm panelleri birleştir", color = if (allP) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Text("Tüm hesapların canlı kanalları, filmleri ve dizileri tek listede gelir (PanelAdı · Kategori). Kapatınca yalnızca seçili hesap görünür.",
                         color = Color.LightGray, fontSize = 14.sp)
                 }
@@ -871,7 +878,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text((if (isCur) "● " else "○ "), color = if (isCur) Cyan else Color.Gray, fontSize = 20.sp)
                             Column(Modifier.weight(1f)) {
-                                Text(a.name.ifBlank { a.username }, color = if (isCur) Cyan else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                                Text(a.name.ifBlank { a.username }, color = if (isCur) Cyan else White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("Panel: $panelName  ·  Kullanıcı: ${a.username}  ·  Bitiş: ${formatExpiry(a.expires)}",
                                     color = Color.LightGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1005,7 +1012,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                         Text("ÖZET", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                         val plot = info["plot"].orEmpty()
                         Text(plot.ifBlank { if (!loading && info.isEmpty()) "Özet bilgisi bu dizide yok." else "" }, fontSize = 13.sp, lineHeight = 18.sp,
-                            color = if (plot.isBlank()) Color.Gray else Color.White, maxLines = if (showFull) Int.MAX_VALUE else 5,
+                            color = if (plot.isBlank()) Color.Gray else White, maxLines = if (showFull) Int.MAX_VALUE else 5,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         if (plot.length > 220) MiniBtn(if (showFull) "Özeti kısalt" else "Özetin tamamı", { showFull = !showFull }, requester = first,
                             modifier = Modifier.padding(top = 8.dp))
@@ -1031,7 +1038,7 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
                                     FocusCard({ season = s.number }, Modifier.fillMaxWidth(), null, RoundedCornerShape(8.dp)) {
                                         Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                                             Text(if (on) "● ${s.number}. Sezon" else "${s.number}. Sezon", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                                maxLines = 1, color = if (on) Cyan else Color.White)
+                                                maxLines = 1, color = if (on) Cyan else White)
                                             Text("${s.episodes.size} bölüm", fontSize = 11.sp, color = Color.LightGray)
                                         }
                                     }
@@ -1165,11 +1172,14 @@ fun HistoryScreen(p: Playlist) {
 internal fun PanelChips(sel: String, onSel: (String) -> Unit) {
     val pls = Panels.map.values.toList()
     if (pls.size < 2) return
+    val ctx = LocalContext.current
+    // ayarlarda seçili (aktif) hesabın paneli ★ ile işaretlenir
+    val activeKey = Session.playlist?.let { Panels.key(it) } ?: ""
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
         ActionButton(if (sel.isBlank()) "● Tüm Paneller" else "Tüm Paneller", { onSel("") })
         pls.forEach { pl ->
             val k = Panels.key(pl)
-            ActionButton((if (sel == k) "● " else "") + Panels.shortName(pl), { onSel(k) })
+            ActionButton((if (sel == k) "● " else "") + Panels.shortName(pl) + (if (k == activeKey) " ★" else ""), { onSel(k) })
         }
     }
 }
@@ -1190,7 +1200,7 @@ fun UpdateDialog(info: Update.Info, onLater: () -> Unit) {
                 Text("Yeni sürüm hazır: ${info.version}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cyan)
                 Text("Kurulu sürüm: ${Update.currentVersion(ctx)}", color = Color.LightGray, fontSize = 14.sp)
                 Text(info.notes.lineSequence().filter { it.isNotBlank() && !it.trim().startsWith("#") }.take(6).joinToString("\n"),
-                    color = Color.White, fontSize = 14.sp, maxLines = 8)
+                    color = White, fontSize = 14.sp, maxLines = 8)
                 if (busy.isNotBlank()) Text(busy, color = Cyan)
                 if (error.isNotBlank()) Text(error, color = Accent, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1242,6 +1252,27 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
                 devType = n; Prefs.setDeviceType(ctx, n)
             }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
+            // ---- Tema ----
+            Text("Tema", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Siyah", "Beyaz", "Şeffaf").forEachIndexed { i, n ->
+                    ActionButton((if (UiTheme.style == i) "● " else "") + n, { UiTheme.style = i; UiTheme.save(ctx) })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Renk", color = Gray2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                UiTheme.accentList.forEachIndexed { i, (n, c) ->
+                    FocusCard({ UiTheme.accentIdx = i; UiTheme.save(ctx) }, shape = RoundedCornerShape(8.dp)) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(18.dp).background(c, RoundedCornerShape(4.dp)))
+                            Spacer(Modifier.width(6.dp))
+                            Text((if (UiTheme.accentIdx == i) "● " else "") + n, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (UiTheme.accentIdx == i) Cyan else White)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             ActionButton("Önizleme sesi: " + if (prevSnd) "AÇIK" else "KAPALI", { prevSnd = !prevSnd; Prefs.setPreviewSound(ctx, prevSnd) }, Modifier.fillMaxWidth())
             Text(if (prevSnd) "Kanal listesindeki ön izleme sesli oynar." else "Ön izleme sessiz oynar.", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             ActionButton("Arka plan oynatma: " + if (bgPlay) "AÇIK" else "KAPALI", { bgPlay = !bgPlay; Prefs.setBackgroundPlay(ctx, bgPlay) }, Modifier.fillMaxWidth())
@@ -1312,7 +1343,7 @@ private fun CategoryManage(ctx: Context, onClose: (() -> Unit)? = null) {
     if (pinEdit) androidx.compose.ui.window.Dialog(onDismissRequest = { pinEdit = false }) {
         Surface(color = Color(0xFF141A21), shape = RoundedCornerShape(10.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Yeni ebeveyn şifresi", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Yeni ebeveyn şifresi", color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(pinNew, { pinNew = it.filter { ch -> ch.isDigit() }.take(8) }, placeholder = { Text("Yeni şifre (rakam)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -1331,8 +1362,8 @@ private fun CategoryManage(ctx: Context, onClose: (() -> Unit)? = null) {
             ActionButton("← Geri", onClose)
             Spacer(Modifier.width(10.dp))
             Text("Kategorileri gizle / sırala", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1E5A73), modifier = Modifier.clickable { pinNew = ""; pinAsk = true }) {
-                Text("🔒 Şifreyi değiştir", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+            Surface(shape = RoundedCornerShape(6.dp), color = Cyan.copy(alpha = .3f), modifier = Modifier.clickable { pinNew = ""; pinAsk = true }) {
+                Text("🔒 Şifreyi değiştir", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
             }
         } else Text("Kategorileri gizle / sırala", fontSize = if (ph) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
@@ -1367,7 +1398,7 @@ private fun CategoryManage(ctx: Context, onClose: (() -> Unit)? = null) {
                     }, Modifier.weight(1f)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (isHidden) "☐ " else "☑ ", color = if (isHidden) Color.Gray else Cyan, fontSize = 18.sp)
-                            Text(c.name, color = if (isHidden) Color.Gray else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(c.name, color = if (isHidden) Color.Gray else White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Spacer(Modifier.width(6.dp))
@@ -1401,13 +1432,13 @@ fun PinGate(correct: () -> String, onOk: () -> Unit, onCancel: () -> Unit, title
     Surface(color = Color(0xFF0B0E12), modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("🔒", fontSize = 46.sp)
-            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+            Text(title, color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
             Text("Şifreyi girin", color = Color.Gray, fontSize = 14.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(8); err = "" },
                 singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                textStyle = androidx.compose.ui.text.TextStyle(color = White, fontSize = 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                 modifier = Modifier.width(220.dp),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan))
             if (err.isNotBlank()) Text(err, color = Accent, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
@@ -1461,7 +1492,7 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
                                 moved = moved + (key to c.id); Prefs.setMovedChans(ctx, moved); moveFor = null
                                 list = list.filterNot { Prefs.chanKey(it) == key }
                                 android.widget.Toast.makeText(ctx, "\"" + ch.name + "\" → " + c.name, android.widget.Toast.LENGTH_SHORT).show()
-                            }) { Text(c.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) }
+                            }) { Text(c.name, color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) }
                         }
                     }
                 }
@@ -1491,22 +1522,22 @@ private fun ChannelEditor(ctx: Context, kind: StreamKind, catId: String, catName
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (h) "☐ " else "☑ ", color = if (h) Color.Gray else Cyan, fontSize = 17.sp)
                             AsyncImage(model = ch.icon, contentDescription = null, contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(36.dp, 26.dp).clip(RoundedCornerShape(3.dp)).background(Color.White).padding(2.dp))
+                                modifier = Modifier.size(36.dp, 26.dp).clip(RoundedCornerShape(3.dp)).background(White).padding(2.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(ch.name, color = if (h || d) Color.Gray else Color.White, fontSize = 14.sp, maxLines = 1,
+                            Text(ch.name, color = if (h || d) Color.Gray else White, fontSize = 14.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textDecoration = if (h || d) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, modifier = Modifier.weight(1f))
                         }
                     }
                     Spacer(Modifier.width(6.dp))
-                    if (BuildConfig.PHONE) Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1E5A73), modifier = Modifier.clickable { moveFor = ch }) {
-                        Text("Taşı", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    if (BuildConfig.PHONE) Surface(shape = RoundedCornerShape(6.dp), color = Cyan.copy(alpha = .3f), modifier = Modifier.clickable { moveFor = ch }) {
+                        Text("Taşı", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                     Spacer(Modifier.width(6.dp))
                     Surface(shape = RoundedCornerShape(6.dp), color = if (d) Color(0xFF2E7D32) else Color(0xFF7A1F1F), modifier = Modifier.clickable {
                         deleted = if (d) deleted - k else deleted + k; Prefs.setDeletedChans(ctx, deleted)
                         hidden = if (d) hidden else hidden + k; Prefs.setHiddenChans(ctx, hidden) }) {
-                        Text(if (d) "Geri al" else "Sil", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        Text(if (d) "Geri al" else "Sil", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
                     }
                 }

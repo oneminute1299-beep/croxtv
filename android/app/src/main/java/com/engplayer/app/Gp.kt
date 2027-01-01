@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 
 /* GPlayer tarzı görünüm: mavi kutucuklar, Canlı TV listesi + ön izleme, film bilgileri sayfası. */
 
-val GpOrange = Color(0xFF00E5FF)
+val GpOrange: Color get() = Cyan
 val GpBlue = Color(0xFF1E88E5)
 val GpTeal = Color(0xFF26B8A2)
 

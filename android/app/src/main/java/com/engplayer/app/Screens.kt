@@ -49,7 +49,7 @@ fun FocusCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val m = Modifier.clip(shape)
-        .background(if (focused) Color(0xFF172A33) else Color(0xFF1A1E24))
+        .background(if (focused) if (UiTheme.light) Cyan.copy(alpha = .25f) else Cyan.copy(alpha = .22f) else if (UiTheme.light) Color(0xFFF7F9FB) else if (UiTheme.style == 2) Color(0x661A1E24) else Color(0xFF1A1E24))
         .border(2.dp, if (focused) Cyan else Color.Transparent, shape)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused?.invoke() }
         .clickable(onClick = onClick)
@@ -337,7 +337,7 @@ private fun CodeActivation(branding: Branding, mac: String, onActive: () -> Unit
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(panels) { panel ->
                         FocusCard({ if (!pcBusy) pickPanel(panel) }) {
-                            Column(Modifier.background(if (selectedPanel == panel.first) Color(0xFF243D48) else Color.Transparent)
+                            Column(Modifier.background(if (selectedPanel == panel.first) Cyan.copy(alpha = .3f) else Color.Transparent)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)) {
                                 Text(panel.first, fontWeight = FontWeight.Bold)
                             }
@@ -490,7 +490,7 @@ private fun InboxDialog(branding: Branding, mac: String, onDismiss: () -> Unit, 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(panels) { panel ->
                                 FocusCard({ pickI(panel) }) {
-                                    Column(Modifier.background(if (selectedPanel == panel.first) Color(0xFF243D48) else Color.Transparent)
+                                    Column(Modifier.background(if (selectedPanel == panel.first) Cyan.copy(alpha = .3f) else Color.Transparent)
                                         .padding(horizontal = 16.dp, vertical = 12.dp)) {
                                         Text(panel.first, fontWeight = FontWeight.Bold)
                                     }

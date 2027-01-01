@@ -28,11 +28,34 @@ import coil.request.ImageRequest
 
 val Accent = Color(0xFFFF3D57)
 val Accent2 = Color(0xFF7B2FF7)
-val BgDark = Color(0xFF111317)
-val Cyan = Color(0xFF00E5FF)
-private val colors = darkColorScheme(
-    primary = Accent, secondary = Accent2, background = BgDark, surface = Color(0xFF1A1E24),
-    surfaceVariant = Color(0xFF252B34), onPrimary = Color.White, onBackground = Color.White, onSurface = Color.White
+/** Tema: stil (siyah / beyaz / şeffaf) + vurgu rengi (mavi / kırmızı / sarı / yeşil). */
+object UiTheme {
+    val accentList = listOf("Mavi" to Color(0xFF00E5FF), "Kırmızı" to Color(0xFFE53935), "Sarı" to Color(0xFFFFC107), "Yeşil" to Color(0xFF43A047))
+    var accentIdx by mutableIntStateOf(0)
+    var style by mutableIntStateOf(0) // 0 siyah, 1 beyaz, 2 şeffaf
+    val accent: Color get() = accentList[accentIdx.coerceIn(0, 3)].second
+    val light get() = style == 1
+    val fg: Color get() = if (light) Color(0xFF15191E) else Color.White
+    val fg2: Color get() = if (light) Color(0xFF4C5560) else Color(0xFFB0B8C2)
+    val bg: Color get() = if (light) Color(0xFFF1F3F6) else Color(0xFF111317)
+    val panel: Color get() = when (style) { 1 -> Color(0xE6FFFFFF); 2 -> Color(0x661A1E24); else -> Color(0xE61A1E24) }
+    val panelSoft: Color get() = when (style) { 1 -> Color(0x80FFFFFF); 2 -> Color(0x401A1E24); else -> Color(0xB31A1E24) }
+    fun load(ctx: android.content.Context) {
+        val p = Prefs.p(ctx); accentIdx = p.getInt("ui_accent", 0); style = p.getInt("ui_style", 0) }
+    fun save(ctx: android.content.Context) {
+        Prefs.p(ctx).edit().putInt("ui_accent", accentIdx).putInt("ui_style", style).apply() }
+}
+val BgDark: Color get() = UiTheme.bg
+val Cyan: Color get() = UiTheme.accent
+/** Tema metin rengi (siyah temada beyaz, beyaz temada koyu). */
+val White: Color get() = UiTheme.fg
+val Gray2: Color get() = UiTheme.fg2
+/** Kanal listesi / çubuk arka planı (şeffaf temada yarı saydam). */
+val PanelBg: Color get() = UiTheme.panel
+@Composable private fun colors() = darkColorScheme(
+    primary = Cyan, secondary = Accent2, background = UiTheme.bg, surface = if (UiTheme.light) Color.White else Color(0xFF1A1E24),
+    surfaceVariant = if (UiTheme.light) Color(0xFFE3E7EC) else Color(0xFF252B34), onPrimary = Color.White,
+    onBackground = UiTheme.fg, onSurface = UiTheme.fg
 )
 
 /** Cihaz tipine göre genel ölçek: telefondaki taşmayı önler. */
@@ -45,12 +68,13 @@ fun uiScale(deviceType: String): Float = when (deviceType) {
 @Composable
 fun EngTheme(content: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { UiTheme.load(ctx) }
     var device by remember { mutableStateOf(Prefs.deviceType(ctx)) }
     LaunchedEffect(Unit) { while (true) { val d = Prefs.deviceType(ctx); if (d != device) device = d; kotlinx.coroutines.delay(800) } }
     val base = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(base.density * uiScale(device), base.fontScale)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides scaled) {
-        MaterialTheme(colorScheme = colors) {
+        MaterialTheme(colorScheme = colors()) {
             Surface(modifier = Modifier.fillMaxSize(), color = BgDark) { content() }
         }
     }

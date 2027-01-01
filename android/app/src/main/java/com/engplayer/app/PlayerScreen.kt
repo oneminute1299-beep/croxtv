@@ -117,8 +117,10 @@ fun PlayerScreen(
     var retryCount by remember { mutableIntStateOf(0) }
     val latestRetry = rememberUpdatedState(retryCount)
     val player = remember {
+        // hızlı geçiş: küçük başlangıç tamponu (canlı 0,5 sn, film/dizi 1 sn)
         val loadControl = if (live) DefaultLoadControl.Builder()
-            .setBufferDurationsMs(2000, 15000, 1000, 2000).build() else DefaultLoadControl()
+            .setBufferDurationsMs(1000, 12000, 500, 1000).build()
+            else DefaultLoadControl.Builder().setBufferDurationsMs(1500, 50000, 750, 1500).build()
         // önizlemeden gelindiyse aynı oynatıcı devralınır (kararma/yeniden bağlanma yok)
         PlayerHandoff.take(url) ?: ExoPlayer.Builder(ctx).setLoadControl(loadControl).build().also { PlayerHandoff.register(it) }.apply {
             repeatMode = Player.REPEAT_MODE_OFF
@@ -429,10 +431,12 @@ fun PlayerScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     SmallBtn(if (playing) "⏸ Durdur" else "▶ Devam et", { if (player.isPlaying) player.pause() else player.play() }, playReq)
                     if (live && ui.channels.isNotEmpty()) SmallBtn("◀ Kanal", { onPickChannel((ui.curIndex - 1 + ui.channels.size) % ui.channels.size) })
-                    else if (phone) { SmallBtn("⏪ -5 sn", { ui.seek(-5000) }); SmallBtn("⏩ +5 sn", { ui.seek(5000) }) }
+                    else if (phone) { SmallBtn("⏪ -5 sn", { ui.seek(-5000) }); SmallBtn("⏩ +5 sn", { ui.seek(5000) })
+                        SmallBtn("⏪ -30 sn", { ui.seek(-30000) }); SmallBtn("⏪ -1 dk", { ui.seek(-60000) }) }
                     else { SmallBtn("⏪ -30sn", { ui.seek(-30000) }); SmallBtn("⏪ -1dk", { ui.seek(-60000) }) }
                     if (live && ui.channels.isNotEmpty()) SmallBtn("Kanal ▶", { onPickChannel((ui.curIndex + 1) % ui.channels.size) })
-                    else if (!phone) { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
+                    if (!phone) { SmallBtn("⏩ +30sn", { ui.seek(30000) }); SmallBtn("⏩ +1dk", { ui.seek(60000) }) }
+                    else { SmallBtn("⏩ +30 sn", { ui.seek(30000) }); SmallBtn("⏩ +1 dk", { ui.seek(60000) }) }
                     if (!live) SmallBtn("Hız ${speed}x", {
                         val n = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                         speed = n[(n.indexOf(speed) + 1).mod(n.size)]
@@ -596,13 +600,14 @@ fun PlayerScreen(
                                 Box(Modifier.width(170.dp)) { SmallCard(Panels.shortName(pl), pf == k) { pf = k } } }
                         }
                     }
+                    val cCnt = remember(base) { base.groupingBy { it.categoryId }.eachCount() }
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { pcat = FAV_CAT } }
                         item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
-                        item { SmallCard("Tüm Kanallar", pcat.isBlank()) { pcat = "" } }
+                        item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
-                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard(c.name, pcat == c.id) { pcat = c.id } }
+                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[Panels.untag(c.id)] ?: 0})", pcat == c.id) { pcat = c.id } }
                     }
                 }
                 Column(Modifier.width(if (BuildConfig.PHONE) 282.dp else 400.dp)) {

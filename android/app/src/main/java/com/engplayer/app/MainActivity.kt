@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (activation?.status in setOf("active", "suspended", "expired")) {
                     key(activation!!.username, activation!!.server, activation!!.url) {
-                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset(); DiskCache.clear(this@MainActivity);
+                        if (BuildConfig.PHONE) PhoneRoot(branding, activation!!, onSwitch = { a -> Prefs.setAllPanels(this@MainActivity, false); Panels.reset(); Prefs.setLivePanel(this, ""); Prefs.setLivePanel(this@MainActivity, ""); DiskCache.clear(this@MainActivity);
                                 LiveCache.save(); LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                                 activatePlaylist(this@MainActivity, a); activation = a },
                             onLogout = { Prefs.removeAccount(this@MainActivity, activation!!); clearAccount(this@MainActivity); DiskCache.clear(this@MainActivity); activation = null },
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                         }, { finishAffinity() }, onAddAccount = {
                         clearAccount(this@MainActivity)
                         activation = null
-                    }, onSwitch = { a -> Prefs.setAllPanels(this, false); Panels.reset();
+                    }, onSwitch = { a -> Prefs.setAllPanels(this, false); Panels.reset(); Prefs.setLivePanel(this, ""); Prefs.setLivePanel(this@MainActivity, "");
                             LiveCache.save()
                             LiveCache.all = emptyList(); LiveCache.list = emptyList(); LiveCache.cats = emptyList(); LiveCache.index = -1; LiveCache.curKey = ""
                             activatePlaylist(this@MainActivity, a); activation = a
@@ -145,6 +145,8 @@ class PlayerActivity : ComponentActivity() {
         val user = intent.getStringExtra("epgUser") ?: ""
         val pass = intent.getStringExtra("epgPass") ?: ""
         // canlıda girişte yalnız bilgi çubuğu; alt butonlar ◄ ile açılır
+        // panel haritası: çoklu panelde arama sonucu kendi panelinden açılsın
+        runCatching { Panels.playlistsOf(this) }
         if (live) { ui.channels = LiveCache.list; ui.curIndex = LiveCache.index; ui.infoOnly = true }
         // film/dizide girişte ince ilerleme çubuğu 3 sn görünür; sonra yalnız OK/▼ ile açılır
         else { ui.infoOnly = true; ui.showControls = true }

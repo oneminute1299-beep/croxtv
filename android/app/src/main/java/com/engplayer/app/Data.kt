@@ -162,7 +162,7 @@ fun brandingFromJson(text: String): Branding {
 }
 
 object Prefs {
-    private fun p(ctx: Context): android.content.SharedPreferences {
+    internal fun p(ctx: Context): android.content.SharedPreferences {
         val prefs = ctx.getSharedPreferences("crox_tv", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("prefs_migrated", false)) {
             val legacy = ctx.getSharedPreferences("eng" + "player", Context.MODE_PRIVATE)
