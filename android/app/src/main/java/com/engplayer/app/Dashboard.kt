@@ -340,8 +340,10 @@ object LastPreview { var id: Long = -1L }
 @Composable
 fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDismiss: () -> Unit) {
     var selCat by remember { mutableStateOf("") }
-    var pf by remember { mutableStateOf("") }
     val ctx = LocalContext.current
+    // son seçilen panel hatırlanır; geçersizse (hesap silindi) tümü
+    var pf by remember { mutableStateOf(Prefs.livePanel(ctx).takeIf { Panels.map.containsKey(it) } ?: "") }
+    LaunchedEffect(pf) { Prefs.setLivePanel(ctx, pf) }
     var loading by remember { mutableStateOf(LiveCache.all.isEmpty()) }
     var diskDone by remember { mutableStateOf(LiveCache.all.isNotEmpty()) }
     // diskteki son liste ARKA PLANDA okunur (büyük listelerde ekran donmasın); ağdan güncelleme arka planda

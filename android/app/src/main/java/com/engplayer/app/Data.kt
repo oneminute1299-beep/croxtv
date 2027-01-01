@@ -242,6 +242,9 @@ object Prefs {
     fun updDismissed(ctx: Context): String = p(ctx).getString("upd_dismissed", "") ?: ""
     fun setUpdDismissed(ctx: Context, v: String) = p(ctx).edit().putString("upd_dismissed", v).apply()
     fun allPanels(ctx: Context): Boolean = p(ctx).getBoolean("all_panels", false)
+    /** Canlıda son seçilen panel (açılışta aynı panelde kalır). */
+    fun livePanel(ctx: Context): String = p(ctx).getString("livePanel", "") ?: ""
+    fun setLivePanel(ctx: Context, k: String) = p(ctx).edit().putString("livePanel", k).apply()
     fun setAllPanels(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("all_panels", on).apply()
     fun deviceType(ctx: Context): String = p(ctx).getString("device_type", "") ?: ""
     fun setDeviceType(ctx: Context, t: String) = p(ctx).edit().putString("device_type", t).apply()

@@ -524,7 +524,8 @@ fun PlayerScreen(
         if (live && ui.channels.isNotEmpty() && ui.overlay && !ui.isPip) {
             // ilk açılışta oynayan kanalın kategorisi seçili gelir (MyDream: "Kategori: [x/y]")
             var pcat by remember { mutableStateOf(ui.channels.getOrNull(ui.curIndex)?.categoryId ?: "") }
-            var pf by remember { mutableStateOf("") }
+            var pf by remember { mutableStateOf(Prefs.livePanel(ctx).takeIf { Panels.map.containsKey(it) } ?: "") }
+            LaunchedEffect(pf) { Prefs.setLivePanel(ctx, pf) }
             var favVer by remember { mutableIntStateOf(0) }
             val all = LiveCache.all.takeIf { it.isNotEmpty() } ?: ui.channels
             val favIds = remember(favVer) { Prefs.favIds(ctx) }
