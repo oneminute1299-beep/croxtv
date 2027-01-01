@@ -133,8 +133,8 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
     var q by remember { mutableStateOf("") }
     var selCat by remember { mutableStateOf("") }
     var pf by remember { mutableStateOf("") }
-    var all by remember { mutableStateOf(LiveCache.all.ifEmpty { DiskCache.loadItems(ctx, "PK:items:LIVE").orEmpty() }) }
-    var cats by remember { mutableStateOf(LiveCache.cats.ifEmpty { DiskCache.loadCats(ctx, "PK:cats:LIVE").orEmpty() }) }
+    var all by remember { mutableStateOf(LiveCache.all.ifEmpty { DiskCache.loadItems(ctx, "PK2:items:LIVE").orEmpty() }) }
+    var cats by remember { mutableStateOf(LiveCache.cats.ifEmpty { DiskCache.loadCats(ctx, "PK2:cats:LIVE").orEmpty() }) }
     var loading by remember { mutableStateOf(all.isEmpty()) }
     var retry by remember { mutableIntStateOf(0) }
     var err by remember { mutableStateOf("") }
@@ -153,7 +153,7 @@ private fun PhoneList(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: (St
             LiveCache.curKey = LiveCache.keyOf(p.server, p.username)
         }
         if (all.isNotEmpty()) withContext(Dispatchers.IO) {
-            DiskCache.saveItems(ctx, "PK:items:LIVE", all); DiskCache.saveCats(ctx, "PK:cats:LIVE", cats)
+            DiskCache.saveItems(ctx, "PK2:items:LIVE", all); DiskCache.saveCats(ctx, "PK2:cats:LIVE", cats)
         }
         loading = false
     }
@@ -352,7 +352,7 @@ private fun PhoneCatalog(ctx: Context, p: Playlist?, kind: StreamKind, onPanel: 
         loading = false
     }
     val base = remember(items, pf) { if (pf.isBlank()) items else items.filter { Panels.ownerKey(it).let { k -> k.isBlank() || k == pf } } }
-    val baseCats = remember(cats, pf) { if (pf.isBlank()) cats else cats.filter { it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") } }
+    val baseCats = remember(cats, pf) { if (pf.isBlank()) cats else cats.filter { (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) } }
     val favIds = Prefs.favIds(ctx)
     val hist = Prefs.history(ctx)
     val shown = remember(base, sel, hist, kind) {

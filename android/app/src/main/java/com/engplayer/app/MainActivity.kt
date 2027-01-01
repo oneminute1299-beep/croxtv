@@ -41,7 +41,9 @@ class MainActivity : ComponentActivity() {
                             ?.also { activatePlaylist(this@MainActivity, it) }
                     // açılışta: Hesaplarım'da en son seçilen hesap → yoksa canlıda kapanırken seçili panel
                     val c0 = this@MainActivity
-                    val a2 = Panels.activationFor(c0, Prefs.bootKey(c0))
+                    // sıra: Hesaplarım'da seçilen ANA PANEL → en son seçilen hesap → canlıda kapanırken seçili panel
+                    val a2 = Panels.activationFor(c0, Prefs.mainPanel(c0))
+                        ?: Panels.activationFor(c0, Prefs.bootKey(c0))
                         ?: Panels.activationFor(c0, Prefs.livePanel(c0))
                     if (a2 != null && a2.status == "active") { activatePlaylist(c0, a2); a2 } else cur
                 }) }

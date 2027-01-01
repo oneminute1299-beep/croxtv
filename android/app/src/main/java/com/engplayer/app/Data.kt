@@ -255,6 +255,9 @@ object Prefs {
     /** Kullanıcının Hesaplarım'dan en son seçtiği hesap (açılışta bu gelir). */
     fun bootKey(ctx: Context): String = p(ctx).getString("boot_key", "") ?: ""
     fun setBootKey(ctx: Context, k: String) = p(ctx).edit().putString("boot_key", k).apply()
+    /** Ana panel (elle sabitlenen açılış hesabı; her açılıştan önce bununla başlanır). */
+    fun mainPanel(ctx: Context): String = p(ctx).getString("main_panel", "") ?: ""
+    fun setMainPanel(ctx: Context, k: String) = p(ctx).edit().putString("main_panel", k).apply()
     /** Canlıda son seçilen panel (açılışta aynı panelde kalır). */
     fun livePanel(ctx: Context): String = p(ctx).getString("livePanel", "") ?: ""
     fun setLivePanel(ctx: Context, k: String) = p(ctx).edit().putString("livePanel", k).apply()

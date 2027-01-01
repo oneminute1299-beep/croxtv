@@ -353,7 +353,7 @@ fun ChannelListDialog(p: Playlist, onPlay: (List<StreamItem>, Int) -> Unit, onDi
     LaunchedEffect(Unit) {
         if (LiveCache.all.isEmpty()) {
             val (items, cats0) = withContext(Dispatchers.IO) {
-                DiskCache.loadItems(ctx, "PK:items:LIVE") to DiskCache.loadCats(ctx, "PK:cats:LIVE")
+                DiskCache.loadItems(ctx, "PK2:items:LIVE") to DiskCache.loadCats(ctx, "PK2:cats:LIVE")
             }
             if (items != null) {
                 LiveCache.all = items
@@ -760,8 +760,11 @@ fun SearchDialog(p: Playlist, onDismiss: () -> Unit, startKind: StreamKind? = St
                                     modifier = Modifier.size(38.dp).clip(RoundedCornerShape(4.dp)))
                                 Spacer(Modifier.width(10.dp))
                                 Text(item.name, color = White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(Panels.ownerName(item).let { pn -> if (pn.isBlank()) "" else "$pn · " } + when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
-                                    color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                val pnS = Panels.ownerName(item)
+                                Text(when (item.kind) { StreamKind.LIVE -> "CANLI"; StreamKind.SERIES -> "DİZİ"; else -> "FİLM" },
+                                    color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                if (pnS.isNotBlank()) Text("● " + pnS, color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                                    modifier = Modifier.padding(start = 10.dp).background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                             }
                         }
                     }
@@ -863,6 +866,7 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
     var edit by remember { mutableStateOf<Pair<Activation, Int>?>(null) }
     fun keyOf(a: Activation) = "${a.type}|${a.server}|${a.username}"
     val cur = keyOf(current)
+    var mainK by remember { mutableStateOf(Prefs.mainPanel(ctx)) }
     val scroll = androidx.compose.foundation.rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 26.dp)) {
         Text("HESAPLARIM", fontSize = 24.sp, fontWeight = FontWeight.Black)
@@ -909,6 +913,12 @@ fun AccountsScreen(current: Activation, onSwitch: (Activation) -> Unit, onAddAcc
                             if (isCur) Text("Aktif", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    val mk = Panels.accountKey(a)
+                    val isMain = mk.isNotBlank() && mk == mainK
+                    ActionButton(if (isMain) "★ Ana panel" else "Ana panel yap", {
+                        if (isMain) { Prefs.setMainPanel(ctx, ""); mainK = "" }
+                        else { Prefs.setMainPanel(ctx, mk); Prefs.setBootKey(ctx, mk); mainK = mk }
+                    })
                     ActionButton("Düzenle", { edit = a to i })
                     if (!isCur) ActionButton("Sil", { Prefs.removeAccount(ctx, a); accounts = Prefs.accounts(ctx) })
                 }
@@ -988,6 +998,8 @@ fun MovieDetail(ctx: Context, p: Playlist, movie: StreamItem, onDismiss: () -> U
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(movie.name, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text("● " + Panels.shortName(p), color = UiTheme.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                            modifier = Modifier.background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
                         val sub = listOf(info["releasedate"], info["genre"], info["duration"]).filter { !it.isNullOrBlank() }
                         if (sub.isNotEmpty()) Text(sub.joinToString(" | "), color = Cyan, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 4.dp))
@@ -1065,7 +1077,12 @@ fun SeriesDetail(ctx: Context, p: Playlist, series: StreamItem, onDismiss: () ->
     Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(color = SheetBg, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp)) {
-                Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(series.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(12.dp))
+                    Text("● " + Panels.shortName(p), color = UiTheme.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                        modifier = Modifier.background(UiTheme.panelSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     // SOL: poster + bilgi + özet (kaydırılabilir)
@@ -1372,6 +1389,12 @@ fun SettingsScreen(activation: Activation, expires: String, onLogout: () -> Unit
             Text(if (bgPlay) "Uygulamadan çıkıp geri girdiğinizde kanal kaldığı yerden oynamaya devam eder."
                 else "Uygulamadan çıkınca yayın kapanır ve panel bağlantısı kesilir.", color = Gray2, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             var allP by remember { mutableStateOf(Prefs.allPanels(ctx)) }
+            run {
+                val mk0 = Prefs.mainPanel(LocalContext.current)
+                val mn = Panels.activationFor(LocalContext.current, mk0)?.let { it.panel.ifBlank { it.name.ifBlank { it.username } } }
+                    ?: Panels.map[mk0]?.let { Panels.shortName(it) }
+                Text("Ana panel (açılışta bu gelir): " + (mn ?: "Hesaplarım'da seçin"), color = Gray2, fontSize = 14.sp, modifier = Modifier.padding(vertical = 6.dp))
+            }
             ActionButton("Panelleri birleştir: " + if (allP) "AÇIK" else "KAPALI", {
                 val n = !allP; allP = n; Prefs.setAllPanels(ctx, n); Panels.reset()
                 LiveCache.all = emptyList(); LiveCache.cats = emptyList(); LiveCache.curKey = ""

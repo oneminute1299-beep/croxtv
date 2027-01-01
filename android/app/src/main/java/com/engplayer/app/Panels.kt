@@ -46,7 +46,18 @@ object DiskCache {
 }
 
 object Panels {
-    private const val TAG = "PK|"
+    private const val TAG = "PK2|"
+
+    /** "PK2|<uzunluk>:<panelKey>|<kategoriId>" -> (panelKey, kategoriId) */
+    private fun parseTag(catId: String): Pair<String, String>? {
+        if (!catId.startsWith(TAG)) return null
+        val rest = catId.substring(TAG.length)
+        val c = rest.indexOf(':')
+        if (c <= 0) return null
+        val n = rest.substring(0, c).toIntOrNull() ?: return null
+        if (rest.length < c + 1 + n) return null
+        return rest.substring(c + 1, c + 1 + n) to rest.substring(c + 2 + n)
+    }
     @Volatile var map: Map<String, Playlist> = emptyMap()
 
     fun key(p: Playlist): String =
@@ -93,30 +104,28 @@ object Panels {
 
     fun tagItem(p: Playlist, it: StreamItem): StreamItem {
         val k = key(p)
-        val cat = if (it.categoryId.startsWith(TAG)) it.categoryId else "$TAG$k|${it.categoryId}"
+        val cat = if (it.categoryId.startsWith(TAG)) it.categoryId else "$TAG${k.length}:$k|${it.categoryId}"
         val url = it.url.ifBlank {
             runCatching { if (it.kind == StreamKind.LIVE) UrlBuilder.live(p, it) else UrlBuilder.movie(p, it) }.getOrDefault("")
         }
         return it.copy(categoryId = cat, url = url)
     }
 
-    fun tagCat(p: Playlist, c: Category) = Category("$TAG${key(p)}|${c.id}", "${shortName(p)} · ${c.name}")
+    fun tagCat(p: Playlist, c: Category) = Category("$TAG${key(p).length}:${key(p)}|${c.id}", "${shortName(p)} · ${c.name}")
 
     /** Öğenin geldiği panelin anahtarı (birleşik değilse boş). */
     fun ownerKey(item: StreamItem): String =
-        if (item.categoryId.startsWith(TAG)) item.categoryId.removePrefix(TAG).substringBefore('|') else ""
+        parseTag(item.categoryId)?.first ?: ""
 
     fun ownerName(item: StreamItem): String = ownerKey(item).let { k -> if (k.isBlank()) "" else map[k]?.let { shortName(it) } ?: k }
 
-    fun untag(catId: String): String = if (catId.startsWith(TAG)) catId.substringAfter("|").substringAfter("|") else catId
+    fun ownerKeyCat(catId: String): String = parseTag(catId)?.first ?: ""
+
+    fun untag(catId: String): String = parseTag(catId)?.second ?: catId
 
     /** Birleşik öğenin ait olduğu panel; değilse yedek panel. */
     fun resolve(item: StreamItem, fallback: Playlist): Playlist {
-        val c = item.categoryId
-        if (!c.startsWith(TAG)) return fallback
-        val rest = c.removePrefix(TAG)
-        val idx = rest.indexOf('|')
-        val k = if (idx >= 0) rest.substring(0, idx) else rest
+        val k = parseTag(item.categoryId)?.first ?: return fallback
         return map[k] ?: fallback
     }
 
@@ -126,7 +135,7 @@ object Panels {
     /** Birleşik modda film/dizi listesi (önbellekli). */
     suspend fun items(ctx: Context, p: Playlist, kind: StreamKind): List<StreamItem> = Prefs.chanFilter(ctx, rawItems(ctx, p, kind))
     suspend fun rawItems(ctx: Context, p: Playlist, kind: StreamKind): List<StreamItem> {
-        val ck = "PK:items:${kind.name}"
+        val ck = "PK2:items:${kind.name}"
         if (!Prefs.allPanels(ctx)) {
             val sk = "$ck:${(p.server + "_" + p.username).replace(Regex("[^A-Za-z0-9]"), "_").take(40)}"
             (Cache.data[sk] as? List<StreamItem>)?.let { return it }
@@ -148,7 +157,7 @@ object Panels {
     }
 
     suspend fun categories(ctx: Context, p: Playlist, kind: StreamKind): List<Category> {
-        val ck = "PK:cats:${kind.name}"
+        val ck = "PK2:cats:${kind.name}"
         if (!Prefs.allPanels(ctx)) {
             val sk = "$ck:${(p.server + "_" + p.username).replace(Regex("[^A-Za-z0-9]"), "_").take(40)}"
             (Cache.data[sk] as? List<Category>)?.let { return it }
@@ -185,8 +194,8 @@ object Panels {
         LiveCache.err = errs.joinToString("\n").take(300)
         LiveCache.cats = cats; LiveCache.all = all; LiveCache.curKey = "ALL"
         // sonraki açılışta beklemeden gösterilsin
-        if (all.isNotEmpty()) { LiveCache.save(); DiskCache.saveItems(ctx, "PK:items:LIVE", all); DiskCache.saveCats(ctx, "PK:cats:LIVE", cats) }
+        if (all.isNotEmpty()) { LiveCache.save(); DiskCache.saveItems(ctx, "PK2:items:LIVE", all); DiskCache.saveCats(ctx, "PK2:cats:LIVE", cats) }
     }
 
-    fun reset() { map = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") }.forEach { Cache.data.remove(it) } }
+    fun reset() { map = emptyMap(); Cache.data.keys.filter { it.startsWith("PK:") || it.startsWith("PK2:") }.forEach { Cache.data.remove(it) } }
 }

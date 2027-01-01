@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.basicMarquee
@@ -573,7 +574,9 @@ fun PlayerScreen(
                 }
             }
             // kategori değişince odak ilk kanal yerine 2. kanala sabitlenir (basılınca oynar)
-            val focusIdx = remember(pcat, list) { if (list.size > 1) 1 else 0 }
+            // son izlenenler / favoriler listesinde odak ilk kanalda başlar
+            val focusIdx = remember(pcat, list) { if (list.size > 1 && pcat != RECENT_CAT && pcat != FAV_CAT) 1 else 0 }
+            var lastFocusI by remember(pcat) { mutableIntStateOf(-1) }
             LaunchedEffect(list.size) { focusIdx.takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
             LaunchedEffect(pcat) {
                 delay(120)
@@ -614,7 +617,7 @@ fun PlayerScreen(
                         item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { pcat = RECENT_CAT } }
                         item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
-                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || it.id.startsWith("PK|$pf|") || !it.id.startsWith("PK|") }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[Panels.untag(c.id)] ?: 0})", pcat == c.id) { pcat = c.id } }
+                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[Panels.untag(c.id)] ?: 0})", pcat == c.id) { pcat = c.id } }
                     }
                 }
                 Column(Modifier.width(if (BuildConfig.PHONE) 282.dp else 400.dp)) {
@@ -624,13 +627,20 @@ fun PlayerScreen(
                         Text((if (curFav) "★ Favoriden çıkar" else "☆ Bu kanalı favoriye ekle") + "  ·  ${curCh.name}", color = Color(0xFFFFD54F), fontSize = 13.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
                     }
-                    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(3.dp),
+                        // listede son kanaldayken aşağı basınca odak kategorilere kaçmaz, kanal değişir
+                        modifier = Modifier.onPreviewKeyEvent { e ->
+                            if (e.type == KeyEventType.KeyDown) {
+                                val kc = e.nativeKeyEvent.keyCode
+                                if (kc == android.view.KeyEvent.KEYCODE_DPAD_DOWN && lastFocusI >= list.size - 1) true else false
+                            } else false
+                        }) {
                         itemsIndexed(list, key = { i, it -> "${pcat}-${it.id}-$i" }) { i, ch ->
                             val isCur = ch.id == curId
                             var fv by remember(ch.id, favVer) { mutableStateOf("LIVE-${ch.id}" in favIds) }
                             // kanal üstünde OK'yi basılı tutunca (yanıp sönmeden) seçenek menüsü açılır
                             val holdMod = Modifier.fillMaxWidth()
-                                .onFocusChanged { if (it.isFocused) ui.overlayFocus = ch }
+                                .onFocusChanged { if (it.isFocused) { ui.overlayFocus = ch; lastFocusI = i } }
                                 .onKeyEvent { e ->
                                     if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount >= 2 &&
                                         e.nativeKeyEvent.keyCode in setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER)) {
