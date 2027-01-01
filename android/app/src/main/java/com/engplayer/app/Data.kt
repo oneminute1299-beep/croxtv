@@ -400,6 +400,11 @@ object Prefs {
         val kept = list.filter { val live = it.startsWith("LIVE|"); if (live) { liveN++; liveN <= 30 } else true }.take(70)
         p(ctx).edit().putString("history", kept.joinToString("\n")).apply()
     }
+    fun clearHistory(ctx: Context, kinds: Set<StreamKind>) {
+        val list = history(ctx).filter { it.kind !in kinds }
+            .map { "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }
+        p(ctx).edit().putString("history", list.joinToString("\n")).apply()
+    }
     fun removeHistory(ctx: Context, key: String) {
         val list = history(ctx).filter { "${it.kind.name}|${it.id}" != key }
             .map { "${it.kind.name}|${it.id}|${it.name.replace('|', ' ')}|${it.categoryId}|${it.icon.replace('|', ' ')}|${it.url}" }
