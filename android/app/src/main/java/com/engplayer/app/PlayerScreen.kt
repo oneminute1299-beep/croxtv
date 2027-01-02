@@ -39,6 +39,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -592,6 +596,7 @@ fun PlayerScreen(
             val curFav = curCh != null && "LIVE-${curCh.id}" in favIds
             LaunchedEffect(Unit) { if (ui.overlayFor < 0) ui.overlayFor = curId ?: -1L }
             val phOv = BuildConfig.PHONE
+            var channelCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Row(Modifier.align(Alignment.TopStart).padding(top = if (phOv) 0.dp else 36.dp)
                 .fillMaxHeight(if (phOv) 1f else 0.86f).widthIn(max = if (phOv) 420.dp else 1000.dp)
                 .background(Color(0xB3111317)).padding(10.dp)
@@ -608,22 +613,50 @@ fun PlayerScreen(
                     if (Panels.map.size > 1) {
                         Text("Panel", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(220.dp).padding(bottom = 6.dp)) {
-                            item { Box(Modifier.width(150.dp)) { SmallCard("Tümü", pf.isBlank()) { pf = "" } } }
+                            item { Box(Modifier.width(150.dp)) { SmallCard("Tümü", pf.isBlank()) { pf = ""; categoryPicked = false; pcat = "" } } }
                             val pls = Panels.map.values.toList()
                             items(count = pls.size) { idx -> val pl = pls[idx]; val k = Panels.key(pl)
                                 Box(Modifier.width(if (BuildConfig.PHONE) 130.dp else 220.dp)) {
-                                    SmallCard(Panels.shortName(pl), pf == k) { pf = k }
+                                    SmallCard(Panels.shortName(pl), pf == k) { pf = k; categoryPicked = false; pcat = "" }
                                 } }
                         }
                     }
                     val cCnt = remember(base) { base.groupingBy { it.categoryId }.eachCount() }
+                    val visibleCats = remember(LiveCache.cats, pf) {
+                        LiveCache.cats.filter { pf.isBlank() || Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf } }
+                    }
+                    val categoryState = rememberLazyListState()
+                    var categoryCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    val selectedCategoryRow = when (pcat) {
+                        FAV_CAT -> 0
+                        RECENT_CAT -> 1
+                        "" -> 2
+                        else -> visibleCats.indexOfFirst { it.id == pcat }.let { if (it < 0) 2 else 4 + it }
+                    }
+                    val categoryInsetPx = with(LocalDensity.current) { 52.dp.toPx() }
+                    LaunchedEffect(pcat, pf, visibleCats, lastFocusI, focusIdx) {
+                        // Keep the selected category box at the same vertical level as the focused channel.
+                        delay(120)
+                        val cc = categoryCoords
+                        val chC = channelCoords
+                        val channelIndex = lastFocusI.takeIf { it >= 0 } ?: focusIdx
+                        val channelItem = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == channelIndex }
+                        if (cc != null && chC != null && channelItem != null) {
+                            val wantedY = (chC.positionInRoot().y + channelItem.offset - cc.positionInRoot().y)
+                                .coerceIn(0f, (categoryState.layoutInfo.viewportSize.height - categoryInsetPx).coerceAtLeast(0f))
+                            runCatching { categoryState.scrollToItem(selectedCategoryRow, -wantedY.toInt()) }
+                        } else {
+                            runCatching { categoryState.animateScrollToItem((selectedCategoryRow - 1).coerceAtLeast(0)) }
+                        }
+                    }
                     Text("Kategori", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item { SmallCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { categoryPicked = false; pcat = FAV_CAT } }
-                        item { SmallCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { categoryPicked = false; pcat = RECENT_CAT } }
-                        item { SmallCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { categoryPicked = false; pcat = "" } }
+                    LazyColumn(state = categoryState, verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.onGloballyPositioned { categoryCoords = it }) {
+                        item { CategoryCard("★ Favorilerim (${favBase.size})", pcat == FAV_CAT) { categoryPicked = false; pcat = FAV_CAT } }
+                        item { CategoryCard("⟲ Son 10 Kanal (${recent10.size})", pcat == RECENT_CAT) { categoryPicked = false; pcat = RECENT_CAT } }
+                        item { CategoryCard("Tüm Kanallar (${base.size})", pcat.isBlank()) { categoryPicked = false; pcat = "" } }
                         item { SmallCard("⌂ Ana Sayfa", false) { (ctx as? PlayerActivity)?.exitByUser() } }
-                        itemsIndexed(LiveCache.cats.filter { pf.isBlank() || (Panels.ownerKeyCat(it.id).let { k -> k.isBlank() || k == pf }) }, key = { _, c -> c.id }) { _, c -> SmallCard("${c.name} (${cCnt[c.id] ?: 0})", pcat == c.id) { categoryPicked = true; pcat = c.id } }
+                        itemsIndexed(visibleCats, key = { _, c -> c.id }) { _, c -> CategoryCard("${c.name} (${cCnt[c.id] ?: 0})", pcat == c.id) { categoryPicked = true; pcat = c.id } }
                     }
                 }
                 Column(Modifier.width(if (BuildConfig.PHONE) 282.dp else 400.dp)) {
@@ -635,7 +668,7 @@ fun PlayerScreen(
                     }
                     LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(3.dp),
                         // listede son kanaldayken aşağı basınca odak kategorilere kaçmaz, kanal değişir
-                        modifier = Modifier.onPreviewKeyEvent { e ->
+                        modifier = Modifier.onGloballyPositioned { channelCoords = it }.onPreviewKeyEvent { e ->
                             if (e.type == KeyEventType.KeyDown) {
                                 val kc = e.nativeKeyEvent.keyCode
                                 if (kc == android.view.KeyEvent.KEYCODE_DPAD_DOWN && lastFocusI >= list.size - 1) true else false
@@ -780,6 +813,21 @@ private fun SmallCard(text: String, on: Boolean, onClick: () -> Unit) {
     FocusCard(onClick, Modifier.fillMaxWidth(), null, RoundedCornerShape(6.dp)) {
         Text(text, color = if (on) Cyan else Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp))
+    }
+}
+
+/** Category stays visibly selected while DPAD focus moves to the channel list. */
+@Composable
+private fun CategoryCard(text: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    FocusCard(onClick, Modifier.fillMaxWidth(), null, shape) {
+        Text(text, color = if (selected) Color.White else Color.White, fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Black else FontWeight.Medium, maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().clip(shape)
+                .background(if (selected) Cyan.copy(alpha = 0.34f) else Color.Transparent)
+                .border(if (selected) 2.dp else 0.dp, if (selected) Cyan else Color.Transparent, shape)
+                .padding(horizontal = 8.dp, vertical = 9.dp))
     }
 }
 

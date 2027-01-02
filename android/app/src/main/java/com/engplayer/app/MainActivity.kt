@@ -472,12 +472,14 @@ class PlayerActivity : ComponentActivity() {
 
     /** Oynatıcıyı ve panele açık olan bağlantıları hemen kapat. */
     private fun releaseNow() {
+        // MainActivity.onStart may need to relaunch the saved live channel after returning from Home.
+        active.remove(this)
         val pl = ui.player ?: return
         ui.player = null
         runCatching { pl.stop(); pl.clearMediaItems(); pl.release() }
     }
 
-    override fun onDestroy() { releaseNow(); super.onDestroy() }
+    override fun onDestroy() { active.remove(this); releaseNow(); super.onDestroy() }
 
     // Arka plana alınınca: varsayılan olarak yayın durur ve uygulama kapanır (panelde takılı kalmaz).
     // Ayarlardan "Arka planda oynatmayı sürdür" açıksa yayın devam eder ve geri girince aktif olur.
@@ -490,6 +492,9 @@ class PlayerActivity : ComponentActivity() {
         } else if (Prefs.backgroundPlay(this)) {
             Prefs.setResumeLast(this, true)
         } else {
+            // Background playback kapalıyken yayını durdur ama uygulamaya dönünce aynı kanalı
+            // önizleme yerine tam ekran oynatıcıda yeniden aç.
+            Prefs.setResumeLast(this, !screenOff)
             ui.player?.pause()
             releaseNow()
             finish()
